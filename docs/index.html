@@ -1022,7 +1022,7 @@
                   <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                   <span>Copy</span>
                 </button>
-                <span class="text-[10px] font-mono text-slate-400">Cred Verified</span>
+                ${data.intent === 'POLICY_RAG' && data.guardrail_status?.groundedness_verified ? `<span class="text-[10px] font-mono text-slate-400">Cred Verified</span>` : ''}
               </div>
 
             </div>
@@ -1383,6 +1383,26 @@
       `).join('');
     }
 
+    // Greeting handling. Mirrors is_small_talk() and greeting_node() in graph.py; keep them in sync.
+    const GREETING_WORDS = new Set([
+      'hi', 'hello', 'hey', 'heya', 'namaste', 'hola', 'yo', 'sup',
+      'good', 'morning', 'afternoon', 'evening', 'there',
+      'thanks', 'thank', 'you', 'thx', 'ok', 'okay', 'bye', 'goodbye'
+    ]);
+    const GREETING_MESSAGE = "👋 **Hello! Welcome to Cred Domain Support.**\n\nI am your dedicated Cred Lending Assistant, and I would be delighted to help you today! Here is what I can assist you with:\n\n• **Lending & Banking Policies:** Inquire about eligibility criteria, EMI calculation rules, credit card fee waivers, interest rate slabs, prepayment rules, KYC verification, and NRI accounts.\n• **Live Loan Application Tracking:** Look up the real-time status, aging, and underwriting escalation risk of any application by providing its ID (e.g., `CRD-APP-1001`).\n• **General Financial Guidance:** Ask general banking, credit score, or knowledge questions.\n\nPlease feel free to ask your question or share your application ID, and I will be happy to assist you!";
+    const THANKS_MESSAGE = "😊 You're welcome! Let me know if there is anything else I can help you with.";
+    const GOODBYE_MESSAGE = "👋 Goodbye, and thank you for contacting Cred Support. Have a great day!";
+
+    // Returns the reply when the whole message is small talk, otherwise null.
+    function getGreetingReply(text) {
+      const words = text.toLowerCase().match(/[a-z]+/g) || [];
+      if (!words.length || words.length > 4) return null;
+      if (!words.every(w => GREETING_WORDS.has(w) || /^(h+i+|he+y+|hel+o+)$/.test(w))) return null;
+      if (words.some(w => ['bye', 'goodbye'].includes(w))) return GOODBYE_MESSAGE;
+      if (words.some(w => ['thanks', 'thank', 'thx'].includes(w))) return THANKS_MESSAGE;
+      return GREETING_MESSAGE;
+    }
+
     // Client-Side Fallback Agent (for GitHub Pages Static Hosting)
     async function runClientSideAgent(query, provider, apiKey) {
       const qLower = query.toLowerCase();
@@ -1428,6 +1448,28 @@
         }
       }
 
+      // Greetings, thanks, and goodbyes
+      const greetingReply = getGreetingReply(sanitized);
+      if (greetingReply) {
+        return {
+          query: query,
+          sanitized_query: sanitized,
+          intent: 'GREETING',
+          answer: greetingReply,
+          sources: [],
+          loan_details: null,
+          guardrail_status: {
+            passed: true,
+            pii_detected: piiDetected,
+            masked_query: sanitized,
+            prompt_injection_detected: false,
+            groundedness_verified: false,
+            rejection_reason: null
+          },
+          model_used: 'Conversational-Router'
+        };
+      }
+
       // Capability Guidance Guardrail & Help
       if (qLower.includes('capabilit') || qLower.includes('what can you do') || qLower.includes('features') || qLower.includes('type here') || qLower.includes('know capabilit')) {
         return {
@@ -1446,7 +1488,7 @@
             pii_detected: piiDetected,
             masked_query: sanitized,
             prompt_injection_detected: false,
-            groundedness_verified: true,
+            groundedness_verified: false,
             rejection_reason: null
           },
           model_used: 'Cred Assistant'
@@ -1494,7 +1536,7 @@
               pii_detected: piiDetected,
               masked_query: sanitized,
               prompt_injection_detected: false,
-              groundedness_verified: true,
+              groundedness_verified: false,
               rejection_reason: null
             },
             model_used: 'Cred Lending Service'

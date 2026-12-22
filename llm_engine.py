@@ -20,14 +20,31 @@ import httpx
 # Optional Groq key from environment variable
 DEFAULT_GROQ_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 
+# Matches only when the whole message is a greeting, so "hi, what documents do I need?"
+# still gets a real policy answer.
 GREETING_PATTERNS = re.compile(
-    r'^\s*(hi|hello|hey|greetings|good\s*(morning|afternoon|evening)|howdy|sup|hola)\b',
+    r'^\s*(hi|hello|hey|greetings|good\s*(morning|afternoon|evening)|howdy|sup|hola)'
+    r'(\s+(there|all|everyone|team|sir|madam))?[\s!.,?]*$',
     re.IGNORECASE
 )
 HELP_PATTERNS = re.compile(
     r'(what\s*(can\s*you\s*do|can\s*i\s*ask|ques|question|topics|features|options|are\s*your\s*features)|how\s*to\s*use|who\s*are\s*you|help|capabilities|what\s*should\s*i\s*ask|\bfeatures\b|\bhelp\b)',
     re.IGNORECASE
 )
+
+# Friendly intro shown for greetings (also used by greeting_node in graph.py).
+GREETING_MESSAGE = (
+    "👋 **Hello! Welcome to Cred Domain Support.**\n\n"
+    "I am your dedicated Cred Lending Assistant, and I would be delighted to help you today! Here is what I can assist you with:\n\n"
+    "• **Lending & Banking Policies:** Inquire about eligibility criteria, EMI calculation rules, credit card fee waivers, interest rate slabs, prepayment rules, KYC verification, and NRI accounts.\n"
+    "• **Live Loan Application Tracking:** Look up the real-time status, aging, and underwriting escalation risk of any application by providing its ID (e.g., `CRD-APP-1001`).\n"
+    "• **General Financial Guidance:** Ask general banking, credit score, or knowledge questions.\n\n"
+    "Please feel free to ask your question or share your application ID, and I will be happy to assist you!"
+)
+
+# Short replies for messages that end a conversation rather than start one.
+THANKS_MESSAGE = "😊 You're welcome! Let me know if there is anything else I can help you with."
+GOODBYE_MESSAGE = "👋 Goodbye, and thank you for contacting Cred Support. Have a great day!"
 
 POLITE_SYSTEM_PROMPT = (
     "You are Cred's friendly, highly courteous, professional, and knowledgeable AI Domain Support Assistant for Cred Banking & Lending Operations.\n\n"
@@ -72,14 +89,7 @@ POLITE_SYSTEM_PROMPT = (
 def handle_conversational_query(query: str) -> Optional[str]:
     clean = query.strip()
     if GREETING_PATTERNS.match(clean) or clean.lower() in ["hi", "hello", "hey"]:
-        return (
-            "👋 **Hello! Welcome to Cred Domain Support.**\n\n"
-            "I am your dedicated Cred Lending Assistant, and I would be delighted to help you today! Here is what I can assist you with:\n\n"
-            "• **Lending & Banking Policies:** Inquire about eligibility criteria, EMI calculation rules, credit card fee waivers, interest rate slabs, prepayment rules, KYC verification, and NRI accounts.\n"
-            "• **Live Loan Application Tracking:** Look up the real-time status, aging, and underwriting escalation risk of any application by providing its ID (e.g., `CRD-APP-1001`).\n"
-            "• **General Financial Guidance:** Ask general banking, credit score, or knowledge questions.\n\n"
-            "Please feel free to ask your question or share your application ID, and I will be happy to assist you!"
-        )
+        return GREETING_MESSAGE
     
     if HELP_PATTERNS.search(clean):
         return (

@@ -22,7 +22,7 @@ class GuardrailStatus(BaseModel):
     pii_detected: bool = Field(default=False, description="Whether fixed-format PII was detected")
     masked_query: str = Field(description="Sanitized input query with fixed PII masked")
     prompt_injection_detected: bool = Field(default=False, description="Whether prompt injection was detected")
-    groundedness_verified: bool = Field(default=True, description="Whether output answer is grounded in retrieved context")
+    groundedness_verified: bool = Field(default=True, description="Whether output answer is grounded in retrieved policy context (always False for non-RAG answers)")
     rejection_reason: Optional[str] = Field(default=None, description="Reason for rejection if blocked")
 
 
@@ -51,7 +51,7 @@ class LoanApplicationStatusResponse(BaseModel):
 class AgentResponse(BaseModel):
     query: str = Field(description="Original user query")
     sanitized_query: str = Field(description="PII-masked query")
-    intent: str = Field(description="Detected query intent: POLICY_RAG, LOAN_STATUS, GUARDRAIL_BLOCKED, OUT_OF_SCOPE")
+    intent: str = Field(description="Detected query intent: POLICY_RAG, LOAN_STATUS, GREETING, GUARDRAIL_BLOCKED, OUT_OF_SCOPE")
     answer: str = Field(description="Final agent response text")
     sources: List[str] = Field(default_factory=list, description="Source document IDs referenced")
     loan_details: Optional[LoanApplicationStatusResponse] = Field(default=None, description="Structured loan details if intent is LOAN_STATUS")

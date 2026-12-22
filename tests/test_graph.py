@@ -3,12 +3,13 @@
 # What this file does in plain English:
 # This test suite verifies our LangGraph agent workflow (graph.py).
 # It tests that policy questions route to POLICY_RAG, loan application IDs route
-# to LOAN_STATUS, malicious queries are stopped by GUARDRAIL_BLOCKED, and multi-turn
+# to LOAN_STATUS, greetings route to GREETING, malicious queries are stopped by GUARDRAIL_BLOCKED, and multi-turn
 # memory remains completely isolated between different users.
 # ==============================================================================
 
 import pytest
 from graph import run_agent
+from llm_engine import GOODBYE_MESSAGE, GREETING_MESSAGE, THANKS_MESSAGE
 from memory import ConversationMemory
 from schemas import AgentResponse
 
@@ -36,6 +37,56 @@ def test_langgraph_loan_status_route():
     assert validated.loan_details is not None
     assert validated.loan_details.record_id == "CRD-APP-1001"
     assert validated.loan_details.escalation_score >= 0.0
+
+
+# Test: Checks that greetings get the friendly intro and are never marked as grounded
+@pytest.mark.parametrize("query", ["hi", "hiii"])
+def test_langgraph_greeting_route(query):
+    res = run_agent(query, session_id="test_graph_greeting", provider="force_mock")
+
+    validated = AgentResponse(**res)
+    assert validated.intent == "GREETING"
+    assert validated.guardrail_status.passed is True
+    assert validated.guardrail_status.groundedness_verified is False
+    assert validated.sources == []
+    assert "Policies" in validated.answer
+    assert "CRD-APP-1001" in validated.answer
+
+
+# Test: Checks that thanks and goodbyes get their own short replies, not the intro
+@pytest.mark.parametrize("query, expected", [
+    ("thanks", THANKS_MESSAGE),
+    ("Thank you!", THANKS_MESSAGE),
+    ("bye", GOODBYE_MESSAGE),
+    ("thanks, bye", GOODBYE_MESSAGE),
+])
+def test_langgraph_thanks_and_goodbye_replies(query, expected):
+    res = run_agent(query, session_id="test_graph_closing", provider="force_mock")
+
+    validated = AgentResponse(**res)
+    assert validated.intent == "GREETING"
+    assert validated.answer == expected
+    assert validated.sources == []
+    assert validated.guardrail_status.groundedness_verified is False
+
+
+# Test: Checks that a greeting followed by a real question gets a policy answer, not the intro
+def test_langgraph_greeting_with_question_routes_to_rag():
+    res = run_agent("hi, what documents do I need?", session_id="test_graph_greeting_rag", provider="force_mock")
+
+    validated = AgentResponse(**res)
+    assert validated.intent == "POLICY_RAG"
+    assert validated.answer != GREETING_MESSAGE
+    assert "KB-DOC-004" in validated.sources
+    assert validated.guardrail_status.groundedness_verified is True
+
+
+# Test: Checks that loan lookups and help text are not reported as grounded policy answers
+@pytest.mark.parametrize("query", ["Check status for CRD-APP-1001", "what can you do?"])
+def test_non_rag_answers_not_marked_grounded(query):
+    res = run_agent(query, session_id="test_graph_not_grounded", provider="force_mock")
+    assert res["guardrail_status"]["passed"] is True
+    assert res["guardrail_status"]["groundedness_verified"] is False
 
 
 # Test: Checks that prompt injection queries route to GUARDRAIL_BLOCKED

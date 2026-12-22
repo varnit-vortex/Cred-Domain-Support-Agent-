@@ -5,7 +5,7 @@
 **Execution Modes:**
 - **Deterministic `MOCK_LLM`:** Grading Default (Zero API keys, Zero network access required)
 - **Live Real LLM:** Supported via Groq Cloud (`Llama-3.3-70B`), OpenAI (`GPT-4o-mini`), Google Gemini (`Gemini Flash`), or Local Ollama
-**Test Suite Coverage:** **54 / 54 Tests Passing (100% Pass Rate)**
+**Test Suite Coverage:** **63 / 63 Tests Passing (100% Pass Rate)**
 
 ---
 
@@ -17,7 +17,7 @@ This repository contains the complete, production-grade implementation of the **
 
 ### Key Architectural Highlights:
 - **Dual-Strategy Vector Indexing:** Fixed-Size-with-Overlap vs. Sentence-Based chunking embedded via `SentenceTransformers` (`all-MiniLM-L6-v2`) in dual ChromaDB collections with empirical fallback calibration.
-- **LangGraph State Graph:** 5-node state machine with conditional edge routing to RAG, Loan Underwriting, and Guardrail nodes.
+- **LangGraph State Graph:** 6-node state machine with conditional edge routing to RAG, Loan Underwriting, Greeting, and Guardrail nodes.
 - **Dual Guardrails:** Fixed-format PII masking (PAN, Aadhaar, Bank Account Numbers) and prompt injection defense on input; retrieval groundedness verification on output.
 - **Resilience & State Persistence:** Multi-turn JSON memory, SQLite graph checkpointing with interruption and resumption, exponential backoff retries with jitter, and per-node & global graph timeouts.
 - **Interoperability:** Model Context Protocol (FastMCP) server and standalone client.
@@ -100,16 +100,18 @@ $$\text{escalation\_score} = (\text{flagged\_for\_fraud\_review} \times 0.50) + 
 **Escalation Threshold Justification ($0.65$):**
 In our dataset, `days_since_created` is uniformly distributed in $[0, 30]$ (mean: 15.0 days). For non-fraud records, the score maxes out at $0.50$ regardless of delay, ensuring operational processing delays do not trigger fraud escalation. For fraud-flagged applications, baseline is $0.50$; if the application has remained unresolved for $> 9$ days ($\frac{9}{30} \times 0.50 = 0.15$), the score reaches $\ge 0.65$, escalating the file for senior underwriter intervention.
 
-### LangGraph 5-Node State Machine (`graph.py`)
+### LangGraph 6-Node State Machine (`graph.py`)
 ```mermaid
 flowchart TD
     Start([User Query]) --> N1[Node 1: input_guardrail_node<br/>PII Masking & Injection Check]
     N1 --> N2{Node 2: intent_router_node<br/>Intent Classification}
     N2 -->|Intent: POLICY_RAG| N3[Node 3: rag_agent_node<br/>Vector Retrieval & Grounded Generation]
     N2 -->|Intent: LOAN_STATUS| N4[Node 4: loan_agent_node<br/>Application Lookup & Escalation Score]
-    N2 -->|Intent: GUARDRAIL_BLOCKED| N5[Node 5: output_guardrail_node<br/>Output Validation & Structured Formatting]
+    N2 -->|Intent: GREETING| N6[Node 5: greeting_node<br/>Friendly Intro & Capabilities]
+    N2 -->|Intent: GUARDRAIL_BLOCKED| N5[Node 6: output_guardrail_node<br/>Output Validation & Structured Formatting]
     N3 --> N5
     N4 --> N5
+    N6 --> N5
     N5 --> End([Structured AgentResponse])
 ```
 
@@ -121,13 +123,13 @@ The agent is configured with a polite, professional, and empathetic tone:
 
 ---
 
-## 5. Automated & Functional Test Results (54 / 54 Passed)
+## 5. Automated & Functional Test Results (63 / 63 Passed)
 
 The project includes an automated test suite spanning 8 test files with **100% pass rate**:
 
 ```bash
 python3 -m pytest
-======================= 54 passed, 2 warnings in 37.90s ========================
+======================= 63 passed ========================
 ```
 
 ### Comprehensive Test Suite Breakdown:
@@ -135,14 +137,14 @@ python3 -m pytest
 | Test File | Test Category | Number of Tests | Status | Key Verifications |
 | :--- | :--- | :---: | :---: | :--- |
 | **`test_functional_e2e.py`** | **End-to-End User Scenarios & Flows** | **21** | **PASSED** ✅ | • Polite greetings & conversational capability guidance.<br>• Grounded RAG accuracy across all 12 policy topics.<br>• Normal SLA vs High-Risk Fraud underwriting escalation.<br>• Full PII masking (PAN, Aadhaar, Account No.).<br>• Prompt injection jailbreak defense.<br>• Multi-turn session continuity & turn incrementing.<br>• Web dashboard HTML & FastAPI endpoints. |
-| **`test_dataset.py`** | **Dataset Generation & Validator** | **1** | **PASSED** ✅ | Seed=42, 50 records, all categories $\ge 3$, all statuses $\ge 1$, fraud rate: 14.00% (within $[10\%, 30\%]$). |
+| **`test_dataset.py`** | **Dataset Generation & Validator** | **6** | **PASSED** ✅ | Seed=42, 50 records, all categories $\ge 3$, all statuses $\ge 1$, fraud rate: 14.00% (within $[10\%, 30\%]$). |
 | **`test_rag.py`** | **Knowledge Base & RAG Core** | **5** | **PASSED** ✅ | 12 policy docs, dual chunking, cosine retrieval separation, fallback threshold (0.31), Precision@3 / Recall@3 evaluation. |
 | **`test_tools.py`** | **Underwriting Tools & SLAs** | **3** | **PASSED** ✅ | Continuous escalation formula calculation, valid application lookup, missing record error handling. |
 | **`test_guardrails.py`** | **Safety Guardrails** | **6** | **PASSED** ✅ | Regex masking of PAN (`[PAN_REDACTED]`), Aadhaar (`[AADHAAR_REDACTED]`), Bank Account (`[ACCOUNT_REDACTED]`), injection detection, groundedness check. |
-| **`test_graph.py`** | **LangGraph State Machine** | **4** | **PASSED** ✅ | `POLICY_RAG`, `LOAN_STATUS`, `GUARDRAIL_BLOCKED` conditional routing, multi-turn memory isolation. |
-| **`test_api.py`** | **FastAPI Server & Logging** | **9** | **PASSED** ✅ | `/health`, `/ask`, `/loan-status`, `/add-document`, structured JSON-Lines trace logging with PII masking. |
-| **`test_resilience.py`** | **Resilience & MCP Protocol** | **5** | **PASSED** ✅ | FastMCP client tool call, SQLite checkpointing interruption & resume, exponential backoff retries, per-node timeouts. |
-| **Total** | **All 8 Test Suites** | **54** | **100% PASS** ✅ | **All 54 Unit and Functional Tests Verified.** |
+| **`test_graph.py`** | **LangGraph State Machine** | **13** | **PASSED** ✅ | `POLICY_RAG`, `LOAN_STATUS`, `GREETING`, `GUARDRAIL_BLOCKED` conditional routing, multi-turn memory isolation. |
+| **`test_api.py`** | **FastAPI Server & Logging** | **5** | **PASSED** ✅ | `/health`, `/ask`, `/loan-status`, `/add-document`, structured JSON-Lines trace logging with PII masking. |
+| **`test_resilience.py`** | **Resilience & MCP Protocol** | **4** | **PASSED** ✅ | FastMCP client tool call, SQLite checkpointing interruption & resume, exponential backoff retries, per-node timeouts. |
+| **Total** | **All 8 Test Suites** | **63** | **100% PASS** ✅ | **All 63 Unit and Functional Tests Verified.** |
 
 ---
 

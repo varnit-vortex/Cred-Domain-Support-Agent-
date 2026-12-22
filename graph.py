@@ -5,8 +5,8 @@
 # We use LangGraph (a framework for building stateful multi-step AI agents).
 # Think of this like a factory assembly line:
 # - Step 1 (Input Guardrail): Checks for private data (PII) and malicious prompts.
-# - Step 2 (Intent Router): Decides where the question should go (Loan Lookup or Policy Search).
-# - Step 3 (Specialist Agent): Either fetches the loan status or searches the policy library.
+# - Step 2 (Intent Router): Decides where the question should go (Loan Lookup, Policy Search, or Greeting).
+# - Step 3 (Specialist Agent): Fetches the loan status, searches the policy library, or says hello.
 # - Step 4 (Output Guardrail & Memory): Checks that the answer is grounded and saves it to history.
 # Every step updates a shared notebook called "AgentState" that moves along the conveyor belt!
 # ==============================================================================
@@ -20,7 +20,7 @@ from guardrails import apply_input_guardrails, verify_output_groundedness
 from tools import check_loan_application_status
 from rag_core import CredRAGCore
 from memory import ConversationMemory
-from llm_engine import generate_response_sync
+from llm_engine import GREETING_MESSAGE, GOODBYE_MESSAGE, THANKS_MESSAGE, generate_response_sync
 
 # Regex to detect loan application ID format (e.g. CRD-APP-1001)
 LOAN_ID_PATTERN = re.compile(r'\bCRD-APP-\d{4}\b', re.IGNORECASE)
@@ -93,12 +93,31 @@ def input_guardrail_node(state: AgentState) -> Dict[str, Any]:
     }
 
 
+GREETING_WORDS = {
+    "hi", "hello", "hey", "heya", "namaste", "hola", "yo", "sup",
+    "good", "morning", "afternoon", "evening", "there",
+    "thanks", "thank", "you", "thx", "ok", "okay", "bye", "goodbye",
+}
+
+
+def is_small_talk(text: str) -> bool:
+    """Return True only when the entire message is a short greeting or pleasantry."""
+    words = re.findall(r"[a-z]+", text.lower())
+    if not words or len(words) > 4:
+        return False
+    return all(
+        w in GREETING_WORDS or re.fullmatch(r"h+i+|he+y+|hel+o+", w)
+        for w in words
+    )
+
+
 # Node 2: Intent Router
 # Function: intent_router_node (Node 2)
 # What it does:
 # The traffic cop!
 # It inspects the sanitized query. If safety guardrails were tripped, it routes to blocked.
 # If it sees a loan application ID (like CRD-APP-1001), it routes to LOAN_STATUS.
+# If the whole message is just a greeting or pleasantry, it routes to GREETING.
 # Otherwise, it routes to POLICY_RAG for policy questions.
 #
 # Parameters:
@@ -117,7 +136,9 @@ def intent_router_node(state: AgentState) -> Dict[str, Any]:
     match = LOAN_ID_PATTERN.search(sanitized)
     if match or any(k in sanitized.lower() for k in ["loan status", "application status", "check application", "track my loan"]):
         return {"intent": "LOAN_STATUS"}
-    
+    if is_small_talk(sanitized):
+        return {"intent": "GREETING"}
+
     return {"intent": "POLICY_RAG"}
 
 
@@ -131,6 +152,8 @@ def route_intent(state: AgentState) -> str:
         return "output_guardrail_node"
     elif intent == "LOAN_STATUS":
         return "loan_agent_node"
+    elif intent == "GREETING":
+        return "greeting_node"
     else:
         return "rag_agent_node"
 
@@ -238,7 +261,36 @@ def loan_agent_node(state: AgentState) -> Dict[str, Any]:
         }
 
 
-# Node 5: Output Guardrail & Structured Formatter
+# Node 5: Greeting
+# Function: greeting_node (Node 3C)
+# What it does:
+# The friendly receptionist!
+# Replies to greetings with a short intro listing what the bot can help with.
+# "Thanks" and "bye" get their own one-line replies ("thanks, bye" counts as a goodbye).
+# It never touches the policy library, so there are no sources to cite.
+#
+# Parameters:
+# - state: Current shared agent state.
+#
+# Returns:
+# Updates containing 'raw_answer', 'sources', and 'model_used'.
+def greeting_node(state: AgentState) -> Dict[str, Any]:
+    words = set(re.findall(r"[a-z]+", state.get("sanitized_query", "").lower()))
+    if words & {"bye", "goodbye"}:
+        answer = GOODBYE_MESSAGE
+    elif words & {"thanks", "thank", "thx"}:
+        answer = THANKS_MESSAGE
+    else:
+        answer = GREETING_MESSAGE
+
+    return {
+        "raw_answer": answer,
+        "sources": [],
+        "model_used": "Conversational-Router"
+    }
+
+
+# Node 6: Output Guardrail & Structured Formatter
 # Function: output_guardrail_node (Node 4)
 # What it does:
 # The final inspection station!
@@ -274,9 +326,10 @@ def output_guardrail_node(state: AgentState) -> Dict[str, Any]:
             rejection_reason=final_answer
         )
     else:
-        # Check output groundedness if RAG intent and mock mode
-        grounded_check = {"passed": True}
-        if intent == "POLICY_RAG" and retrieved_chunks and model_used.startswith("MOCK"):
+        # Only answers built from retrieved policy text can be "grounded". Greetings, help
+        # text, and loan lookups never are, so they must not be reported as verified.
+        grounded_check = {"passed": False}
+        if intent == "POLICY_RAG" and model_used != "Conversational-Router":
             grounded_check = verify_output_groundedness(raw_answer, retrieved_chunks, similarity_threshold=0.31)
             
         final_answer = raw_answer
@@ -285,7 +338,7 @@ def output_guardrail_node(state: AgentState) -> Dict[str, Any]:
             pii_detected=guard_status.get("pii_detected", False),
             masked_query=sanitized,
             prompt_injection_detected=False,
-            groundedness_verified=grounded_check.get("passed", True),
+            groundedness_verified=grounded_check["passed"],
             rejection_reason=grounded_check.get("rejection_reason")
         )
 
@@ -336,11 +389,12 @@ def output_guardrail_node(state: AgentState) -> Dict[str, Any]:
 def build_cred_agent_graph() -> StateGraph:
     workflow = StateGraph(AgentState)
 
-    # Add all 5 nodes
+    # Add all 6 nodes
     workflow.add_node("input_guardrail_node", input_guardrail_node)
     workflow.add_node("intent_router_node", intent_router_node)
     workflow.add_node("rag_agent_node", rag_agent_node)
     workflow.add_node("loan_agent_node", loan_agent_node)
+    workflow.add_node("greeting_node", greeting_node)
     workflow.add_node("output_guardrail_node", output_guardrail_node)
 
     # Set Entry Point
@@ -356,6 +410,7 @@ def build_cred_agent_graph() -> StateGraph:
         {
             "rag_agent_node": "rag_agent_node",
             "loan_agent_node": "loan_agent_node",
+            "greeting_node": "greeting_node",
             "output_guardrail_node": "output_guardrail_node"
         }
     )
@@ -363,6 +418,7 @@ def build_cred_agent_graph() -> StateGraph:
     # Terminal edges
     workflow.add_edge("rag_agent_node", "output_guardrail_node")
     workflow.add_edge("loan_agent_node", "output_guardrail_node")
+    workflow.add_edge("greeting_node", "output_guardrail_node")
     workflow.add_edge("output_guardrail_node", END)
 
     return workflow.compile()
