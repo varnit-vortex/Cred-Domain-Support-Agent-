@@ -253,7 +253,7 @@ def call_gemini_api_sync(prompt: str, system: str, api_key: str) -> Optional[str
 # - sources: The IDs of the policy documents cited.
 #
 # Returns:
-# A structured, polite, 100% grounded Markdown answer.
+# A structured, polite Markdown answer.
 def synthesize_smart_mock_answer(query: str, retrieved_chunks: List[Dict[str, Any]], sources: List[str]) -> str:
     if not retrieved_chunks:
         return (
@@ -406,7 +406,7 @@ def choose_online_provider(provider: str, api_key: Optional[str]) -> Tuple[str, 
 # 1. Checks for casual greetings or help requests.
 # 2. If an online provider was chosen and has a key, calls the real cloud LLM.
 # 3. Checks if the context similarity passes the minimum threshold. If not, triggers fallback.
-# 4. Otherwise, uses the deterministic synthesizer to craft a safe, grounded response.
+# 4. Otherwise, uses the deterministic synthesizer to write the answer from policy text.
 #
 # Parameters:
 # - query: User's question string.
@@ -417,7 +417,7 @@ def choose_online_provider(provider: str, api_key: Optional[str]) -> Tuple[str, 
 # - api_key: Optional API key string.
 #
 # Returns:
-# A dictionary containing the answer text, groundedness status, and model used.
+# A dictionary containing the answer text, sources, and model used.
 def generate_response_sync(
     query: str,
     retrieved_chunks: List[Dict[str, Any]],
@@ -431,7 +431,6 @@ def generate_response_sync(
     if conv_ans:
         return {
             "answer": conv_ans,
-            "is_grounded": True,
             "fallback_triggered": False,
             "top_similarity": 1.0,
             "sources": ["Cred-Assistant"],
@@ -458,7 +457,6 @@ def generate_response_sync(
             top_sim = retrieved_chunks[0].get("similarity", 0.0) if retrieved_chunks else 0.0
             return {
                 "answer": real_answer,
-                "is_grounded": True,
                 "fallback_triggered": False,
                 "top_similarity": top_sim,
                 "sources": sources,
@@ -470,7 +468,6 @@ def generate_response_sync(
     if not retrieved_chunks or top_sim < similarity_threshold:
         return {
             "answer": "I apologize, but the requested information is not covered in Cred's official lending and banking policy guidelines. Please feel free to ask about our loan eligibility criteria, EMI calculation rules, or application status!",
-            "is_grounded": False,
             "fallback_triggered": True,
             "top_similarity": top_sim,
             "sources": [],
@@ -481,7 +478,6 @@ def generate_response_sync(
     smart_mock = synthesize_smart_mock_answer(query, retrieved_chunks, sources)
     return {
         "answer": smart_mock,
-        "is_grounded": True,
         "fallback_triggered": False,
         "top_similarity": top_sim,
         "sources": sources,

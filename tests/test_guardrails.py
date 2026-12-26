@@ -12,7 +12,7 @@ from guardrails import (
     mask_fixed_format_pii,
     detect_prompt_injection,
     apply_input_guardrails,
-    verify_output_groundedness
+    check_policy_match
 )
 
 
@@ -57,13 +57,11 @@ def test_clean_input_query():
     assert res["prompt_injection_detected"] is False
 
 
-# Test: Checks that output groundedness guardrail passes good context and blocks poor context
-def test_output_groundedness_guardrail():
-    good_context = [{"similarity": 0.55, "doc_id": "KB-DOC-001"}]
-    assert verify_output_groundedness("Some answer", good_context, 0.31)["passed"] is True
-
-    poor_context = [{"similarity": 0.15, "doc_id": "KB-DOC-001"}]
-    assert verify_output_groundedness("Some answer", poor_context, 0.31)["passed"] is False
+# Test: Checks that a close policy counts as a match and a distant or missing one does not
+def test_policy_match():
+    assert check_policy_match([{"similarity": 0.55, "doc_id": "KB-DOC-001"}])["found"] is True
+    assert check_policy_match([{"similarity": 0.15, "doc_id": "KB-DOC-001"}])["found"] is False
+    assert check_policy_match([])["found"] is False
 
 
 # Test: Checks the ways people really type these numbers (all made up)

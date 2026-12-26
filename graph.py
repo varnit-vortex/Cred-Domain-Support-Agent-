@@ -7,7 +7,7 @@
 # - Step 1 (Input Guardrail): Checks for private data (PII) and malicious prompts.
 # - Step 2 (Intent Router): Decides where the question should go (Loan Lookup, Policy Search, or Greeting).
 # - Step 3 (Specialist Agent): Fetches the loan status, searches the policy library, or says hello.
-# - Step 4 (Output Guardrail & Memory): Checks that the answer is grounded and saves it to history.
+# - Step 4 (Output Guardrail & Memory): Records whether a policy matched and saves the turn to history.
 # Every step updates a shared notebook called "AgentState" that moves along the conveyor belt!
 # ==============================================================================
 
@@ -16,7 +16,7 @@ from typing import TypedDict, List, Dict, Any, Optional
 from langgraph.graph import StateGraph, END
 
 from schemas import AgentResponse, GuardrailStatus, LoanApplicationStatusResponse
-from guardrails import apply_input_guardrails, verify_output_groundedness
+from guardrails import apply_input_guardrails, check_policy_match
 from tools import check_loan_application_status
 from rag_core import CredRAGCore
 from memory import ConversationMemory
@@ -294,7 +294,7 @@ def greeting_node(state: AgentState) -> Dict[str, Any]:
 # Function: output_guardrail_node (Node 4)
 # What it does:
 # The final inspection station!
-# Verifies that the answer is grounded in real policy, saves the complete turn
+# Records whether a matching policy was found, saves the complete turn
 # to conversation memory on disk, and bundles everything into our final AgentResponse schema.
 #
 # Parameters:
@@ -322,24 +322,24 @@ def output_guardrail_node(state: AgentState) -> Dict[str, Any]:
             pii_detected=guard_status.get("pii_detected", False),
             masked_query=sanitized,
             prompt_injection_detected=guard_status.get("prompt_injection_detected", True),
-            groundedness_verified=False,
+            policy_match_found=False,
             rejection_reason=final_answer
         )
     else:
-        # Only answers built from retrieved policy text can be "grounded". Greetings, help
-        # text, and loan lookups never are, so they must not be reported as verified.
-        grounded_check = {"passed": False}
+        # Only policy questions search the policies. Greetings, help text, and loan
+        # lookups do not, so they never report a match.
+        match = {"found": False, "reason": None}
         if intent == "POLICY_RAG" and model_used != "Conversational-Router":
-            grounded_check = verify_output_groundedness(raw_answer, retrieved_chunks, similarity_threshold=0.31)
-            
+            match = check_policy_match(retrieved_chunks)
+
         final_answer = raw_answer
         final_guardrail = GuardrailStatus(
             passed=True,
             pii_detected=guard_status.get("pii_detected", False),
             masked_query=sanitized,
             prompt_injection_detected=False,
-            groundedness_verified=grounded_check["passed"],
-            rejection_reason=grounded_check.get("rejection_reason")
+            policy_match_found=match["found"],
+            rejection_reason=match["reason"]
         )
 
     structured_loan = None

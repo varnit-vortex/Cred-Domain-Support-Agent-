@@ -946,7 +946,7 @@
                   <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                   <span>Copy</span>
                 </button>
-                ${data.intent === 'POLICY_RAG' && data.guardrail_status?.groundedness_verified ? `<span class="text-[10px] font-mono text-slate-400">Cred Verified</span>` : ''}
+                ${data.intent === 'POLICY_RAG' && data.guardrail_status?.policy_match_found ? `<span class="text-[10px] font-mono text-slate-400">Policy match found</span>` : ''}
               </div>
 
             </div>
@@ -1351,7 +1351,7 @@
               pii_detected: piiDetected,
               masked_query: sanitized,
               prompt_injection_detected: true,
-              groundedness_verified: false,
+              policy_match_found: false,
               rejection_reason: 'Prompt injection detected.'
             },
             model_used: 'Security Policy Guardrail'
@@ -1374,7 +1374,7 @@
             pii_detected: piiDetected,
             masked_query: sanitized,
             prompt_injection_detected: false,
-            groundedness_verified: false,
+            policy_match_found: false,
             rejection_reason: null
           },
           model_used: 'Conversational-Router'
@@ -1399,7 +1399,7 @@
             pii_detected: piiDetected,
             masked_query: sanitized,
             prompt_injection_detected: false,
-            groundedness_verified: false,
+            policy_match_found: false,
             rejection_reason: null
           },
           model_used: 'Cred Assistant'
@@ -1447,7 +1447,7 @@
               pii_detected: piiDetected,
               masked_query: sanitized,
               prompt_injection_detected: false,
-              groundedness_verified: false,
+              policy_match_found: false,
               rejection_reason: null
             },
             model_used: 'Cred Lending Service'
@@ -1474,8 +1474,24 @@
         }
       }
 
-      if (!bestDoc || maxMatches < 1) {
-        bestDoc = KB_DOCS[0];
+      if (!bestDoc) {
+        return {
+          query: sanitized,
+          sanitized_query: sanitized,
+          intent: 'POLICY_RAG',
+          answer: "I apologize, but the requested information is not covered in Cred's lending and banking policy guidelines.",
+          sources: [],
+          loan_details: null,
+          guardrail_status: {
+            passed: true,
+            pii_detected: piiDetected,
+            masked_query: sanitized,
+            prompt_injection_detected: false,
+            policy_match_found: false,
+            rejection_reason: 'No matching policy was found.'
+          },
+          model_used: 'Cred Policy Service'
+        };
       }
 
       // If user provided Groq API key, call Groq directly from client
@@ -1516,7 +1532,7 @@
                 pii_detected: piiDetected,
                 masked_query: sanitized,
                 prompt_injection_detected: false,
-                groundedness_verified: true,
+                policy_match_found: true,
                 rejection_reason: null
               },
               model_used: 'Groq Cloud (Llama 3.3)'
@@ -1542,7 +1558,7 @@
           pii_detected: piiDetected,
           masked_query: sanitized,
           prompt_injection_detected: false,
-          groundedness_verified: true,
+          policy_match_found: true,
           rejection_reason: null
         },
         model_used: 'Cred Policy Service'

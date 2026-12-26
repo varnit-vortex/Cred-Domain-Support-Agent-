@@ -24,7 +24,7 @@ class GuardrailStatus(BaseModel):
     pii_detected: bool = Field(default=False, description="Whether fixed-format PII was detected")
     masked_query: str = Field(description="Sanitized input query with fixed PII masked")
     prompt_injection_detected: bool = Field(default=False, description="Whether prompt injection was detected")
-    groundedness_verified: bool = Field(default=True, description="Whether output answer is grounded in retrieved policy context (always False for non-RAG answers)")
+    policy_match_found: bool = Field(default=False, description="Whether a policy similar to the question was found. Does not check that the answer is correct")
     rejection_reason: Optional[str] = Field(default=None, description="Reason for rejection if blocked")
 
 

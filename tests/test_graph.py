@@ -47,7 +47,7 @@ def test_langgraph_greeting_route(query):
     validated = AgentResponse(**res)
     assert validated.intent == "GREETING"
     assert validated.guardrail_status.passed is True
-    assert validated.guardrail_status.groundedness_verified is False
+    assert validated.guardrail_status.policy_match_found is False
     assert validated.sources == []
     assert "Policies" in validated.answer
     assert "CRD-APP-1001" in validated.answer
@@ -67,7 +67,7 @@ def test_langgraph_thanks_and_goodbye_replies(query, expected):
     assert validated.intent == "GREETING"
     assert validated.answer == expected
     assert validated.sources == []
-    assert validated.guardrail_status.groundedness_verified is False
+    assert validated.guardrail_status.policy_match_found is False
 
 
 # Test: Checks that a greeting followed by a real question gets a policy answer, not the intro
@@ -78,7 +78,7 @@ def test_langgraph_greeting_with_question_routes_to_rag():
     assert validated.intent == "POLICY_RAG"
     assert validated.answer != GREETING_MESSAGE
     assert "KB-DOC-004" in validated.sources
-    assert validated.guardrail_status.groundedness_verified is True
+    assert validated.guardrail_status.policy_match_found is True
 
 
 # Test: Checks that loan lookups and help text are not reported as grounded policy answers
@@ -86,7 +86,7 @@ def test_langgraph_greeting_with_question_routes_to_rag():
 def test_non_rag_answers_not_marked_grounded(query):
     res = run_agent(query, session_id="test_graph_not_grounded", provider="force_mock")
     assert res["guardrail_status"]["passed"] is True
-    assert res["guardrail_status"]["groundedness_verified"] is False
+    assert res["guardrail_status"]["policy_match_found"] is False
 
 
 # Test: Checks that prompt injection queries route to GUARDRAIL_BLOCKED

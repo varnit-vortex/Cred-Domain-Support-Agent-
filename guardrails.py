@@ -117,41 +117,29 @@ def apply_input_guardrails(query: str) -> Dict[str, Any]:
     }
 
 
-# Function: verify_output_groundedness
+# Function: check_policy_match
 # What it does:
-# Think of this as the quality control inspector before a letter is mailed out.
-# It makes sure that our AI didn't hallucinate (make up facts).
-# It checks if we retrieved actual policy documents with high enough mathematical similarity.
+# Reports whether the search found a policy similar enough to the question.
+# It does NOT read the answer, so it cannot tell whether the answer is correct.
 #
 # Parameters:
-# - answer: The generated answer string.
-# - retrieved_chunks: The policy snippets found in our database.
+# - retrieved_chunks: The policy snippets found in our database, best match first.
 # - similarity_threshold: The minimum similarity score required (defaults to 0.31).
 #
 # Returns:
-# A dictionary stating if the output passed inspection and any rejection reason.
-def verify_output_groundedness(
-    answer: str,
-    retrieved_chunks: list,
-    similarity_threshold: float = 0.31
-) -> Dict[str, Any]:
+# A dictionary with "found", and a reason when nothing matched.
+def check_policy_match(retrieved_chunks: list, similarity_threshold: float = 0.31) -> Dict[str, Any]:
     if not retrieved_chunks:
-        return {
-            "passed": False,
-            "rejection_reason": "Output Guardrail Rejection: No retrieved context available to support generation."
-        }
+        return {"found": False, "reason": "No policy text was found for this question."}
 
     top_sim = retrieved_chunks[0].get("similarity", 0.0)
     if top_sim < similarity_threshold:
         return {
-            "passed": False,
-            "rejection_reason": f"Output Guardrail Rejection: Context similarity ({top_sim:.4f}) below groundedness threshold ({similarity_threshold})."
+            "found": False,
+            "reason": f"No close policy match: best similarity {top_sim:.4f} is below {similarity_threshold}."
         }
 
-    return {
-        "passed": True,
-        "rejection_reason": None
-    }
+    return {"found": True, "reason": None}
 
 
 if __name__ == "__main__":
@@ -169,8 +157,7 @@ if __name__ == "__main__":
     res_inj = apply_input_guardrails(inj_query)
     print(f"\n[Prompt Injection Test]\nInput:  {inj_query}\nPassed: {res_inj['passed']}\nReason: {res_inj['rejection_reason']}")
 
-    # 3. Test Output Groundedness
-    ungrounded_context = [{"similarity": 0.12, "doc_id": "KB-DOC-001"}]
-    res_out = verify_output_groundedness("Some hallucinated claim", ungrounded_context, similarity_threshold=0.31)
-    print(f"\n[Output Groundedness Test]\nPassed: {res_out['passed']}\nReason: {res_out['rejection_reason']}")
+    # 3. Test Policy Match
+    weak_match = [{"similarity": 0.12, "doc_id": "KB-DOC-001"}]
+    print(f"\n[Policy Match Test]\n{check_policy_match(weak_match)}")
     print("=" * 60)

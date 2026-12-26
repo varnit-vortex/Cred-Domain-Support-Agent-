@@ -33,3 +33,8 @@ def test_server_text_is_escaped_before_it_enters_the_page():
 def test_no_unmeasured_quality_scores():
     for claim in ("98.5", "100% Match", "100% Grounded", "100% Relevant", "Zero Hallucination", "Answer Accuracy"):
         assert claim not in HTML
+
+
+def test_policy_match_is_not_called_verified():
+    assert "groundedness_verified" not in HTML
+    assert "Cred Verified" not in HTML

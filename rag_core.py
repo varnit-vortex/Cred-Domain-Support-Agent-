@@ -184,7 +184,6 @@ class CredRAGCore:
     # Retrieves relevant policy chunks and writes an answer strictly from them.
     # If the similarity score is below our safety threshold, it returns a polite
     # fallback: "I don't know: The requested information is not covered in Cred's policy."
-    # This completely eliminates AI hallucinations!
     #
     # Parameters:
     # - query: The user's question.

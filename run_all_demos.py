@@ -15,7 +15,7 @@ from dataset import LOAN_APPLICATIONS, validate_and_report_dataset
 from rag_core import CredRAGCore, calibrate_fallback_threshold
 from evaluate_rag import compare_both_strategies
 from tools import check_loan_application_status
-from guardrails import apply_input_guardrails, verify_output_groundedness
+from guardrails import apply_input_guardrails, check_policy_match
 from memory import demonstrate_memory
 from graph import run_agent
 from evaluate_rag_triad import run_triad_evaluation
@@ -96,9 +96,9 @@ async def main():
     inj_res = apply_input_guardrails(inj_q)
     print(f"\n[Input Prompt Injection Guardrail]\n  Input : {inj_q}\n  Passed: {inj_res['passed']}\n  Reason: {inj_res['rejection_reason']}")
 
-    # Output Groundedness Guardrail
-    out_res = verify_output_groundedness("Fake answer", [{"similarity": 0.10, "doc_id": "KB-DOC-001"}], similarity_threshold=0.31)
-    print(f"\n[Output Groundedness Guardrail]\n  Passed: {out_res['passed']}\n  Reason: {out_res['rejection_reason']}")
+    # Policy match check
+    out_res = check_policy_match([{"similarity": 0.10, "doc_id": "KB-DOC-001"}], similarity_threshold=0.31)
+    print(f"\n[Policy Match Check]\n  Found : {out_res['found']}\n  Reason: {out_res['reason']}")
 
     # -------------------------------------------------------------
     # PART 3: EVALUATION, OBSERVABILITY & FASTAPI
