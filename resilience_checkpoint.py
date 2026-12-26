@@ -19,8 +19,9 @@ from schemas import AgentResponse, GuardrailStatus
 from guardrails import apply_input_guardrails
 from tools import check_loan_application_status
 from rag_core import CredRAGCore
+from paths import DATA_DIR
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "checkpoints.sqlite")
+DB_PATH = os.path.join(DATA_DIR, "checkpoints.sqlite")
 
 
 # Class: ResilientState

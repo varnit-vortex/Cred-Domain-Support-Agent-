@@ -25,9 +25,10 @@ from sentence_transformers import SentenceTransformer
 
 from knowledge_base import KNOWLEDGE_BASE_DOCS
 from chunking import chunk_all_documents
+from paths import DATA_DIR
 
 # Persisted ChromaDB directory
-CHROMA_PERSIST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "chroma_db")
+CHROMA_PERSIST_DIR = os.path.join(DATA_DIR, "chroma_db")
 
 # Singleton embedding model
 _EMBEDDING_MODEL = None

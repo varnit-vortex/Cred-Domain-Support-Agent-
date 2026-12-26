@@ -32,11 +32,12 @@ from graph import run_agent, get_rag_core
 from tools import check_loan_application_status
 from guardrails import mask_fixed_format_pii
 from chunking import chunk_fixed_size, chunk_sentence_based
+from paths import DATA_DIR
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 INDEX_HTML = os.path.join(STATIC_DIR, "index.html")
-LOG_DIR = os.path.join(BASE_DIR, "data", "logs")
+LOG_DIR = os.path.join(DATA_DIR, "logs")
 LOG_FILE = os.path.join(LOG_DIR, "api_traces.jsonl")
 
 

@@ -13,8 +13,10 @@ import json
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 
+from paths import DATA_DIR
+
 # Folder where conversation JSON files are stored on disk
-CONVERSATIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "conversations")
+CONVERSATIONS_DIR = os.path.join(DATA_DIR, "conversations")
 
 
 # Class: ConversationMemory
