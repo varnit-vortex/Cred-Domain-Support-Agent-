@@ -215,10 +215,12 @@ def call_openai_api_sync(prompt: str, system: str, api_key: str) -> Optional[str
 # Generated text string or None on failure.
 def call_gemini_api_sync(prompt: str, system: str, api_key: str) -> Optional[str]:
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
+        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
         with httpx.Client(timeout=20.0) as client:
             res = client.post(
                 url,
+                # Sent as a header, not in the address, so error messages cannot print the key
+                headers={"x-goog-api-key": api_key},
                 json={
                     "system_instruction": {"parts": [{"text": system}]},
                     "contents": [{"parts": [{"text": prompt}]}],

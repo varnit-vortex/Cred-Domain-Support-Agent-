@@ -662,7 +662,7 @@
         <i data-lucide="key" class="w-5 h-5"></i>
         <h3 class="font-bold text-white text-base">Configure API Key</h3>
       </div>
-      <p class="text-xs text-slate-400 mb-4">Saved securely in browser <code>localStorage</code>.</p>
+      <p class="text-xs text-slate-400 mb-4">Kept in this browser tab only, and forgotten when you close it.</p>
 
       <div class="space-y-3 text-xs mb-6">
         <div>
@@ -709,7 +709,9 @@
       { id: "Q15", topic: "out_of_scope_weather", text: "Cherrapunji monsoon rainfall (Out-of-Scope)", c: 0.0, g: 1.0, a: 1.0 }
     ];
 
-    let currentApiKey = localStorage.getItem('cred_api_key') || '';
+    // The key lasts only until this tab closes. Also remove any key saved by older versions.
+    localStorage.removeItem('cred_api_key');
+    let currentApiKey = sessionStorage.getItem('cred_api_key') || '';
     if (currentApiKey) {
       const lbl = document.getElementById('key-label');
       if (lbl) lbl.innerText = 'Key Set';
@@ -735,14 +737,14 @@
     function saveApiKey() {
       const val = document.getElementById('api-key-input').value.trim();
       currentApiKey = val;
-      localStorage.setItem('cred_api_key', val);
+      sessionStorage.setItem('cred_api_key', val);
       document.getElementById('key-label').innerText = val ? 'Key Set' : 'API Key';
       toggleApiKeyModal();
     }
 
     function clearApiKey() {
       currentApiKey = '';
-      localStorage.removeItem('cred_api_key');
+      sessionStorage.removeItem('cred_api_key');
       document.getElementById('key-label').innerText = 'API Key';
       toggleApiKeyModal();
     }

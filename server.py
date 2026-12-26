@@ -52,6 +52,27 @@ def append_structured_log(log_entry: Dict[str, Any]) -> None:
         f.write(json.dumps(log_entry, ensure_ascii=False) + "\n")
 
 
+# Function: describe_body_for_log
+# What it does:
+# Turns a request body into text that is safe to write to the log: secret fields are
+# replaced, and personal numbers are masked. The body is parsed first, so a number
+# hidden with JSON escapes (like \u0041) is still caught. A body that is not a JSON
+# object is not logged at all, because we cannot tell what is inside it.
+SECRET_FIELDS = {"api_key"}
+
+
+def describe_body_for_log(body: bytes) -> str:
+    try:
+        fields = json.loads(body)
+    except ValueError:
+        fields = None
+    if not isinstance(fields, dict):
+        return f"[body not logged: {len(body)} bytes, not a JSON object]"
+
+    safe = {k: "[SECRET_REDACTED]" if k.lower() in SECRET_FIELDS and v else v for k, v in fields.items()}
+    return mask_fixed_format_pii(json.dumps(safe, ensure_ascii=False))[0]
+
+
 @asynccontextmanager
 # Function: lifespan
 # Manages server startup and shutdown.
@@ -86,13 +107,11 @@ async def structured_logging_middleware(request: Request, call_next):
     start_time = time.perf_counter()
 
     # Read body for POST endpoints to mask PII before logging
-    body_text = ""
     masked_body_log = ""
     if request.method in ["POST", "PUT", "PATCH"]:
         body_bytes = await request.body()
-        body_text = body_bytes.decode("utf-8", errors="ignore")
-        # Mask any fixed-format PII in the request body before logging to disk
-        masked_body_log, _ = mask_fixed_format_pii(body_text)
+        if body_bytes:
+            masked_body_log = describe_body_for_log(body_bytes)
 
         # Restore body for endpoint handler
         async def receive():
