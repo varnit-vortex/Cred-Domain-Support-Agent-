@@ -14,11 +14,15 @@
 import os
 import json
 import re
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 import httpx
 
-# Optional Groq key from environment variable
-DEFAULT_GROQ_KEY = os.environ.get("GROQ_API_KEY", "").strip()
+# Online AI services: the server setting that holds each key, and how its keys begin
+PROVIDER_KEYS = {
+    "groq": ("GROQ_API_KEY", "gsk_"),
+    "openai": ("OPENAI_API_KEY", "sk-"),
+    "gemini": ("GEMINI_API_KEY", "AIza"),
+}
 
 # Matches only when the whole message is a greeting, so "hi, what documents do I need?"
 # still gets a real policy answer.
@@ -129,8 +133,7 @@ def handle_conversational_query(query: str) -> Optional[str]:
 def call_groq_api_sync(prompt: str, system: str, api_key: str) -> Optional[str]:
     try:
         from groq import Groq
-        active_key = api_key or DEFAULT_GROQ_KEY
-        client = Groq(api_key=active_key)
+        client = Groq(api_key=api_key)
         
         candidate_models = [
             "openai/gpt-oss-120b",
@@ -377,11 +380,31 @@ def synthesize_smart_mock_answer(query: str, retrieved_chunks: List[Dict[str, An
     return f"**According to Cred Policy ({sources_str}):**\n\n{combined_text}{closing_courtesy}"
 
 
+# Function: choose_online_provider
+# What it does:
+# Decides which online AI service, if any, may receive this question.
+# "mock" (and any unknown name) never goes online, even if the server has keys.
+# A key is only ever sent to the service it belongs to. "auto" picks the first
+# service we hold a key for.
+#
+# Returns:
+# (provider name, key), or ("mock", None) when the answer must be made offline.
+def choose_online_provider(provider: str, api_key: Optional[str]) -> Tuple[str, Optional[str]]:
+    user_key = (api_key or "").strip()
+    for name in (PROVIDER_KEYS if provider == "auto" else [provider]):
+        if name in PROVIDER_KEYS:
+            setting, prefix = PROVIDER_KEYS[name]
+            key = user_key if user_key.startswith(prefix) else os.environ.get(setting, "").strip()
+            if key:
+                return name, key
+    return "mock", None
+
+
 # Function: generate_response_sync
 # What it does:
 # This is the master coordinator for generating answers:
 # 1. Checks for casual greetings or help requests.
-# 2. If a cloud API key is configured and not forced mock, calls the real cloud LLM.
+# 2. If an online provider was chosen and has a key, calls the real cloud LLM.
 # 3. Checks if the context similarity passes the minimum threshold. If not, triggers fallback.
 # 4. Otherwise, uses the deterministic synthesizer to craft a safe, grounded response.
 #
@@ -400,7 +423,7 @@ def generate_response_sync(
     retrieved_chunks: List[Dict[str, Any]],
     sources: List[str],
     similarity_threshold: float = 0.31,
-    provider: str = "groq",
+    provider: str = "mock",
     api_key: Optional[str] = None
 ) -> Dict[str, Any]:
     # 1. Handle conversational greetings / help
@@ -415,28 +438,19 @@ def generate_response_sync(
             "model_used": "Conversational-Router"
         }
 
-    # 2. Determine active key (prioritize Groq key)
-    env_groq = os.environ.get("GROQ_API_KEY", "").strip()
-    env_openai = os.environ.get("OPENAI_API_KEY", "").strip()
-    env_gemini = os.environ.get("GEMINI_API_KEY", "").strip()
-
-    active_key = (api_key or "").strip() or env_groq or DEFAULT_GROQ_KEY or env_openai or env_gemini
-
-    # If provider is not explicitly set to 'force_mock', use Real LLM
-    if provider != "force_mock" and active_key:
+    # 2. Use an online AI only when one was chosen and we hold a key for that same service
+    provider, active_key = choose_online_provider(provider, api_key)
+    if active_key:
         context_text = "\n".join([f"[{c.get('doc_id')}] {c.get('text')}" for c in retrieved_chunks]) if retrieved_chunks else "No specific policy documents found."
         user_prompt = f"Knowledge Base Context:\n{context_text}\n\nUser Question: {query}\n\nPlease provide a polite, helpful, well-structured answer:"
 
-        real_answer = None
-        model_tag = "Groq (Live LLM)"
-
-        if provider in ["groq", "auto", "mock"] and (active_key.startswith("gsk_") or env_groq or DEFAULT_GROQ_KEY):
+        if provider == "groq":
             real_answer = call_groq_api_sync(user_prompt, POLITE_SYSTEM_PROMPT, active_key)
             model_tag = "Groq (Live LLM)"
-        elif provider == "openai" and (active_key.startswith("sk-") or env_openai):
+        elif provider == "openai":
             real_answer = call_openai_api_sync(user_prompt, POLITE_SYSTEM_PROMPT, active_key)
             model_tag = "OpenAI (GPT-4o-mini)"
-        elif provider == "gemini" and (active_key.startswith("AIza") or env_gemini):
+        else:
             real_answer = call_gemini_api_sync(user_prompt, POLITE_SYSTEM_PROMPT, active_key)
             model_tag = "Google Gemini (1.5-Flash)"
 
