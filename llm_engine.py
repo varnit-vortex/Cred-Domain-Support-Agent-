@@ -240,6 +240,103 @@ def call_gemini_api_sync(prompt: str, system: str, api_key: str) -> Optional[str
     return None
 
 
+# Ready-made answers, one per policy topic. Keep the facts in step with knowledge_base.py;
+# topics without an entry are answered by quoting the policy text itself.
+TOPIC_ANSWERS = {
+    "emi_calculation_rules": (
+        "EMI Calculation & Deduction Rules",
+        [
+            "**Calculation Method:** EMIs are calculated using the standard reducing balance method based on principal, tenure, and interest rate.",
+            "**Debit Schedule:** Auto-debited via NACH/e-mandate on the **5th of every month**.",
+            "**Bounce / Dishonour Penalty:** A fee of **₹500 + GST** applies per bounce, along with **2% per month penal interest** on overdue amounts.",
+        ],
+    ),
+    "kyc_document_requirements": (
+        "Cred KYC Document Requirements",
+        [
+            "**Identity Proof:** Valid **Permanent Account Number (PAN)** + Aadhaar digital biometric authentication.",
+            "**Address Proof (if different from Aadhaar):** Passport, Voter ID, or Utility bill issued within the last 3 months.",
+            "**Self-Employed / Business Applicants:** GST registration certificate and past 2 years' Income Tax Returns (ITR).",
+        ],
+    ),
+    "loan_eligibility_criteria": (
+        "Loan Eligibility Guidelines",
+        [
+            "**Personal Loan:** Salaried applicants must earn at least **₹25,000/month** with a minimum **CIBIL score of 700**.",
+            "**Home & Auto Loans:** Minimum **2 years** stable employment history and a maximum allowable **Debt-to-Income (DTI) ratio of 50%**.",
+            "**Business Loans:** Minimum **3 years** of audited financials with annual turnover exceeding **₹20 Lakhs**.",
+        ],
+    ),
+    "credit_card_fee_structure": (
+        "Credit Card Fee Structure & Billing",
+        [
+            "**Joining Fees:** ₹0 for verified Cred members.",
+            "**Annual Fee:** ₹1,000 to ₹5,000 (waived upon annual spending exceeding **₹1,50,000** in the previous year).",
+            "**Revolving Finance Charges:** **3.5% per month (42% per annum)** with up to **45 days interest-free grace period**.",
+        ],
+    ),
+    "prepayment_penalty_rules": (
+        "Prepayment & Foreclosure Rules",
+        [
+            "**Floating-Rate Retail Loans:** **0% prepayment or foreclosure penalty** for individual borrowers per Reserve Bank of India (RBI) mandates.",
+            "**Fixed-Rate Loans:** Foreclosures within the first 12 months incur a **2% foreclosure levy** on outstanding principal.",
+            "**Part-Prepayments:** Permitted after 6 completed EMIs for amounts equivalent to at least 2 EMIs.",
+        ],
+    ),
+    "fraud_dispute_resolution_process": (
+        "Fraud & Dispute Resolution Process",
+        [
+            "**Reporting Window:** Report within **72 hours** via the Cred app to guarantee **zero customer liability**.",
+            "**Account Protection:** Immediate locking of compromised payment instruments.",
+            "**Provisional Credit:** Issued within **5 business days** during investigation.",
+            "**Final Resolution:** Binding case resolution completed within **30 calendar days**.",
+        ],
+    ),
+    "interest_rate_slabs": (
+        "Cred Interest Rate Slabs",
+        [
+            "**Secured Home Loans:** **8.40% – 9.75%** APR.",
+            "**Auto Loans:** **8.75% – 11.50%** APR.",
+            "**Personal Loans:** **10.50% – 18.00%** APR (floating, credit-tiered).",
+            "**Business Loans:** **12.00% – 16.50%** APR based on balance sheet strength.",
+        ],
+    ),
+    "minimum_balance_requirements": (
+        "Minimum Average Balance (MAB) Requirements",
+        [
+            "**Metro Branches:** ₹10,000 Average Monthly Balance.",
+            "**Semi-Urban Branches:** ₹5,000 Average Monthly Balance.",
+            "**Non-Maintenance Fee:** ₹150 – ₹400 + GST per billing cycle.",
+            "**Exemptions:** Corporate salary accounts and student accounts have **₹0 minimum balance** requirements.",
+        ],
+    ),
+    "account_closure_process": (
+        "Account & Credit Line Closure Process",
+        [
+            "**Prerequisites:** Complete settlement of all outstanding principal, interest, and unbilled charges.",
+            "**Request Channel:** In-app portal or verified email with 2-factor OTP authorization.",
+            "**NOC Delivery:** Digitally signed No Objection Certificate (NOC) and No Dues Certificate (NDC) issued within **7 business days**.",
+        ],
+    ),
+    "nri_account_eligibility": (
+        "Non-Resident Indian (NRI) Account Guidelines",
+        [
+            "**NRE (Non-Resident External):** Full repatriability of principal and interest with **100% Indian income tax exemption**.",
+            "**NRO (Non-Resident Ordinary):** Designed for domestic rupee income (rent, pensions); subject to Indian withholding tax and FEMA ceilings.",
+        ],
+    ),
+    "credit_score_impact_factors": (
+        "Credit Score Impact Factors & Bureau Reporting",
+        [
+            "**Repayment Timeliness:** 35% overall weight.",
+            "**Credit Utilization:** 30% weight (keep utilization below **30%** of aggregate card limits).",
+            "**Credit History Length & Mix:** 15% history length, 10% credit mix, 10% recent inquiries.",
+            "**Reporting:** Delinquencies >30 days are reported monthly to CIBIL, Experian, Equifax, and CRIF High Mark.",
+        ],
+    ),
+}
+
+
 # Function: synthesize_smart_mock_answer
 # What it does:
 # This is our deterministic local offline answer engine!
@@ -273,109 +370,12 @@ def synthesize_smart_mock_answer(query: str, retrieved_chunks: List[Dict[str, An
 
     closing_courtesy = "\n\n*Please let me know if you need any further clarification or assistance!*"
 
-    # Topic-specific fluent structuring
-    if "emi_calculation_rules" in topic or "bounce" in query.lower() or "emi" in query.lower():
-        return (
-            f"**EMI Calculation & Deduction Rules** ({sources_str}):\n\n"
-            f"• **Calculation Method:** EMIs are calculated using the standard reducing balance method based on principal, tenure, and interest rate.\n"
-            f"• **Debit Schedule:** Auto-debited via NACH/e-mandate on the **5th of every month**.\n"
-            f"• **Bounce / Dishonour Penalty:** A fee of **₹500 + GST** applies per bounce, along with **2% per month penal interest** on overdue amounts.\n\n"
-            f"*(Reference: {title})*"
-            f"{closing_courtesy}"
-        )
-    elif "kyc" in query.lower() or "document" in query.lower() or "verification" in query.lower():
-        return (
-            f"**Cred KYC Document Requirements** ({sources_str}):\n\n"
-            f"• **Identity Proof:** Valid **Permanent Account Number (PAN)** + Aadhaar digital biometric authentication.\n"
-            f"• **Address Proof (if different from Aadhaar):** Passport, Voter ID, or Utility bill issued within the last 3 months.\n"
-            f"• **Self-Employed / Business Applicants:** GST registration certificate and past 2 years' Income Tax Returns (ITR).\n\n"
-            f"*(Reference: {title})*"
-            f"{closing_courtesy}"
-        )
-    elif "eligibility" in query.lower() or "cibil" in query.lower() or "salary" in query.lower() or "personal loan" in query.lower():
-        return (
-            f"**Loan Eligibility Guidelines** ({sources_str}):\n\n"
-            f"• **Personal Loan:** Salaried applicants must earn at least **₹25,000/month** with a minimum **CIBIL score of 700**.\n"
-            f"• **Home & Auto Loans:** Minimum **2 years** stable employment history and a maximum allowable **Debt-to-Income (DTI) ratio of 50%**.\n"
-            f"• **Business Loans:** Minimum **3 years** of audited financials with annual turnover exceeding **₹20 Lakhs**.\n\n"
-            f"*(Reference: {title})*"
-            f"{closing_courtesy}"
-        )
-    elif "fee" in query.lower() or "credit card" in query.lower() or "waiver" in query.lower():
-        return (
-            f"**Credit Card Fee Structure & Billing** ({sources_str}):\n\n"
-            f"• **Joining Fees:** ₹0 for verified Cred members.\n"
-            f"• **Annual Fee:** ₹1,000 to ₹5,000 (waived upon annual spending exceeding **₹1,50,000** in the previous year).\n"
-            f"• **Revolving Finance Charges:** **3.5% per month (42% per annum)** with up to **45 days interest-free grace period**.\n\n"
-            f"*(Reference: {title})*"
-            f"{closing_courtesy}"
-        )
-    elif "prepayment" in query.lower() or "foreclosure" in query.lower() or "penalty" in query.lower():
-        return (
-            f"**Prepayment & Foreclosure Rules** ({sources_str}):\n\n"
-            f"• **Floating-Rate Retail Loans:** **0% prepayment or foreclosure penalty** for individual borrowers per Reserve Bank of India (RBI) mandates.\n"
-            f"• **Fixed-Rate Loans:** Foreclosures within the first 12 months incur a **2% foreclosure levy** on outstanding principal.\n"
-            f"• **Part-Prepayments:** Permitted after 6 completed EMIs for amounts equivalent to at least 2 EMIs.\n\n"
-            f"*(Reference: {title})*"
-            f"{closing_courtesy}"
-        )
-    elif "fraud" in query.lower() or "dispute" in query.lower() or "unauthorized" in query.lower():
-        return (
-            f"**Fraud & Dispute Resolution Process** ({sources_str}):\n\n"
-            f"• **Reporting Window:** Report within **72 hours** via the Cred app to guarantee **zero customer liability**.\n"
-            f"• **Account Protection:** Immediate locking of compromised payment instruments.\n"
-            f"• **Provisional Credit:** Issued within **5 business days** during investigation.\n"
-            f"• **Final Resolution:** Binding case resolution completed within **30 calendar days**.\n\n"
-            f"*(Reference: {title})*"
-            f"{closing_courtesy}"
-        )
-    elif "rate" in query.lower() or "interest" in query.lower() or "slab" in query.lower():
-        return (
-            f"**Cred Interest Rate Slabs** ({sources_str}):\n\n"
-            f"• **Secured Home Loans:** **8.40% – 9.75%** APR.\n"
-            f"• **Auto Loans:** **8.75% – 11.50%** APR.\n"
-            f"• **Personal Loans:** **10.50% – 18.00%** APR (floating, credit-tiered).\n"
-            f"• **Business Loans:** **12.00% – 16.50%** APR based on balance sheet strength.\n\n"
-            f"*(Reference: {title})*"
-            f"{closing_courtesy}"
-        )
-    elif "balance" in query.lower() or "minimum" in query.lower() or "mab" in query.lower():
-        return (
-            f"**Minimum Average Balance (MAB) Requirements** ({sources_str}):\n\n"
-            f"• **Metro Branches:** ₹10,000 Average Monthly Balance.\n"
-            f"• **Semi-Urban Branches:** ₹5,000 Average Monthly Balance.\n"
-            f"• **Non-Maintenance Fee:** ₹150 – ₹400 + GST per billing cycle.\n"
-            f"• **Exemptions:** Corporate salary accounts and student accounts have **₹0 minimum balance** requirements.\n\n"
-            f"*(Reference: {title})*"
-            f"{closing_courtesy}"
-        )
-    elif "closure" in query.lower() or "close" in query.lower() or "noc" in query.lower():
-        return (
-            f"**Account & Credit Line Closure Process** ({sources_str}):\n\n"
-            f"• **Prerequisites:** Complete settlement of all outstanding principal, interest, and unbilled charges.\n"
-            f"• **Request Channel:** In-app portal or verified email with 2-factor OTP authorization.\n"
-            f"• **NOC Delivery:** Digitally signed No Objection Certificate (NOC) and No Dues Certificate (NDC) issued within **7 business days**.\n\n"
-            f"*(Reference: {title})*"
-            f"{closing_courtesy}"
-        )
-    elif "nri" in query.lower() or "nre" in query.lower() or "nro" in query.lower():
-        return (
-            f"**Non-Resident Indian (NRI) Account Guidelines** ({sources_str}):\n\n"
-            f"• **NRE (Non-Resident External):** Full repatriability of principal and interest with **100% Indian income tax exemption**.\n"
-            f"• **NRO (Non-Resident Ordinary):** Designed for domestic rupee income (rent, pensions); subject to Indian withholding tax and FEMA ceilings.\n\n"
-            f"*(Reference: {title})*"
-            f"{closing_courtesy}"
-        )
-    elif "score" in query.lower() or "cibil" in query.lower() or "bureau" in query.lower():
-        return (
-            f"**Credit Score Impact Factors & Bureau Reporting** ({sources_str}):\n\n"
-            f"• **Repayment Timeliness:** 35% overall weight.\n"
-            f"• **Credit Utilization:** 30% weight (keep utilization below **30%** of aggregate card limits).\n"
-            f"• **Credit History Length & Mix:** 15% history length, 10% credit mix, 10% recent inquiries.\n"
-            f"• **Reporting:** Delinquencies >30 days are reported monthly to CIBIL, Experian, Equifax, and CRIF High Mark.\n\n"
-            f"*(Reference: {title})*"
-            f"{closing_courtesy}"
-        )
+    # The answer follows the policy that was found, never keywords in the question:
+    # "salary account minimum balance" must not get the loan salary rules.
+    if topic in TOPIC_ANSWERS:
+        heading, facts = TOPIC_ANSWERS[topic]
+        bullets = "\n".join(f"• {fact}" for fact in facts)
+        return f"**{heading}** ({sources_str}):\n\n{bullets}\n\n*(Reference: {title})*{closing_courtesy}"
 
     return f"**According to Cred Policy ({sources_str}):**\n\n{combined_text}{closing_courtesy}"
 
