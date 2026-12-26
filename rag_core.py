@@ -8,7 +8,7 @@
 # When two sentences mean similar things, their numbers are very close together in space!
 # This file manages ChromaDB (our vector database) to store all our policy chunks,
 # find the closest matching policy when a customer asks a question, and ensure the
-# answers we generate are strictly grounded in real company policy.
+# answers we generate are based on company policy.
 # ==============================================================================
 
 import os

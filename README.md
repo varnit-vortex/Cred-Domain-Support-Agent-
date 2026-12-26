@@ -3,25 +3,24 @@
 **Track:** Banking & FinTech (Cred)  
 **Orchestration Engine:** LangGraph (StateGraph with SQLite Checkpointing)  
 **Execution Modes:**
-- **Deterministic `MOCK_LLM`:** Grading Default (Zero API keys, Zero network access required)
-- **Live Real LLM:** Supported via Groq Cloud (`Llama-3.3-70B`), OpenAI (`GPT-4o-mini`), Google Gemini (`Gemini Flash`), or Local Ollama
-**Test Suite Coverage:** **63 / 63 Tests Passing (100% Pass Rate)**
+- **Offline `mock` mode:** Default. Needs no API keys and never calls an online AI. The small search model (`all-MiniLM-L6-v2`) must already be downloaded.
+- **Online AI:** Optional, via Groq, OpenAI (`GPT-4o-mini`) or Google Gemini (`Gemini Flash`). Your masked question is sent to the service you choose.
 
 ---
 
 ## 1. Executive Summary & Track Declaration
 
-This repository contains the complete, production-grade implementation of the **Cred Domain Support Agent** built for Cred's lending operations and customer support teams. The agent delivers two core capabilities:
-1. **Policy Support (RAG):** Delivers grounded, authoritative, and polite answers to lending, credit card, and regulatory banking questions from an embedded 12-document knowledge base.
-2. **Loan Underwriting & Status Lookup:** Performs real-time application tracking across a deterministic loan dataset, evaluating application aging and fraud review flags to compute a calibrated **escalation score** for senior underwriter intervention.
+This repository contains the **Cred Domain Support Agent**, a capstone project that demonstrates a support assistant for lending operations. It uses made-up loan data and is not ready for real customers. The agent delivers two core capabilities:
+1. **Policy Support (RAG):** Answers lending, credit card, and regulatory banking questions from an embedded 12-document knowledge base.
+2. **Loan Underwriting & Status Lookup:** Looks up applications in a generated loan dataset, and uses application age and fraud review flags to compute an **escalation score** for senior underwriter intervention.
 
 ### Key Architectural Highlights:
 - **Dual-Strategy Vector Indexing:** Fixed-Size-with-Overlap vs. Sentence-Based chunking embedded via `SentenceTransformers` (`all-MiniLM-L6-v2`) in dual ChromaDB collections with empirical fallback calibration.
 - **LangGraph State Graph:** 6-node state machine with conditional edge routing to RAG, Loan Underwriting, Greeting, and Guardrail nodes.
-- **Dual Guardrails:** Fixed-format PII masking (PAN, Aadhaar, Bank Account Numbers) and prompt injection defense on input; retrieval groundedness verification on output.
+- **Dual Guardrails:** Masking of PAN, Aadhaar, card, phone, email and bank account numbers, and blocking of common prompt injection phrases on input; a policy match check on output. Masking does not cover names, postal addresses or account numbers under 9 digits.
 - **Resilience & State Persistence:** Multi-turn JSON memory, SQLite graph checkpointing with interruption and resumption, exponential backoff retries with jitter, and per-node & global graph timeouts.
 - **Interoperability:** Model Context Protocol (FastMCP) server and standalone client.
-- **FastAPI Deployment & Observability:** Production REST backend, interactive web UI in Google Chrome, and PII-safe JSON-Lines trace logging.
+- **FastAPI Deployment & Observability:** REST backend, interactive web UI, and JSON-Lines request logging with personal numbers and API keys masked.
 
 ---
 
@@ -86,7 +85,7 @@ Precision@3 and Recall@3 were evaluated at parent document level (with deduplica
 | **Sentence-Based Chunking (Recommended)** | **0.8000 (80.0%)** | **1.0000 (100.0%)** |
 
 **Deployment Recommendation:**
-> We recommend deploying the **Sentence-Based Chunking** strategy. In empirical evaluation, Sentence-Based Chunking achieved an average Recall@3 of 1.0000 (100.0%) and Precision@3 of 0.8000, outperforming Fixed-Size Overlap Chunking (Precision@3 of 0.6000). Sentence chunking preserves atomic policy clauses, avoids splitting mid-clause financial rules, and delivers cohesive semantic units for grounded banking policy retrieval.
+> We recommend deploying the **Sentence-Based Chunking** strategy. In empirical evaluation, Sentence-Based Chunking achieved an average Recall@3 of 1.0000 (100.0%) and Precision@3 of 0.8000, compared with 0.6000 for Fixed-Size Overlap Chunking. With only 5 questions, treat this as an indication, not proof. Sentence chunking preserves atomic policy clauses, avoids splitting mid-clause financial rules, and delivers cohesive semantic units for grounded banking policy retrieval.
 
 ---
 
@@ -108,7 +107,7 @@ flowchart TD
     N2 -->|Intent: POLICY_RAG| N3[Node 3: rag_agent_node<br/>Vector Retrieval & Grounded Generation]
     N2 -->|Intent: LOAN_STATUS| N4[Node 4: loan_agent_node<br/>Application Lookup & Escalation Score]
     N2 -->|Intent: GREETING| N6[Node 5: greeting_node<br/>Friendly Intro & Capabilities]
-    N2 -->|Intent: GUARDRAIL_BLOCKED| N5[Node 6: output_guardrail_node<br/>Output Validation & Structured Formatting]
+    N2 -->|Intent: GUARDRAIL_BLOCKED| N5[Node 6: output_guardrail_node<br/>Policy Match Check & Structured Formatting]
     N3 --> N5
     N4 --> N5
     N6 --> N5
@@ -123,51 +122,46 @@ The agent is configured with a polite, professional, and empathetic tone:
 
 ---
 
-## 5. Automated & Functional Test Results (63 / 63 Passed)
-
-The project includes an automated test suite spanning 8 test files with **100% pass rate**:
+## 5. Automated Tests
 
 ```bash
 python3 -m pytest
-======================= 63 passed ========================
 ```
 
-### Comprehensive Test Suite Breakdown:
+Tests use a temporary data folder and never call an online AI service.
 
-| Test File | Test Category | Number of Tests | Status | Key Verifications |
-| :--- | :--- | :---: | :---: | :--- |
-| **`test_functional_e2e.py`** | **End-to-End User Scenarios & Flows** | **21** | **PASSED** ✅ | • Polite greetings & conversational capability guidance.<br>• Grounded RAG accuracy across all 12 policy topics.<br>• Normal SLA vs High-Risk Fraud underwriting escalation.<br>• Full PII masking (PAN, Aadhaar, Account No.).<br>• Prompt injection jailbreak defense.<br>• Multi-turn session continuity & turn incrementing.<br>• Web dashboard HTML & FastAPI endpoints. |
-| **`test_dataset.py`** | **Dataset Generation & Validator** | **6** | **PASSED** ✅ | Seed=42, 50 records, all categories $\ge 3$, all statuses $\ge 1$, fraud rate: 14.00% (within $[10\%, 30\%]$). |
-| **`test_rag.py`** | **Knowledge Base & RAG Core** | **5** | **PASSED** ✅ | 12 policy docs, dual chunking, cosine retrieval separation, fallback threshold (0.31), Precision@3 / Recall@3 evaluation. |
-| **`test_tools.py`** | **Underwriting Tools & SLAs** | **3** | **PASSED** ✅ | Continuous escalation formula calculation, valid application lookup, missing record error handling. |
-| **`test_guardrails.py`** | **Safety Guardrails** | **6** | **PASSED** ✅ | Regex masking of PAN (`[PAN_REDACTED]`), Aadhaar (`[AADHAAR_REDACTED]`), Bank Account (`[ACCOUNT_REDACTED]`), injection detection, groundedness check. |
-| **`test_graph.py`** | **LangGraph State Machine** | **13** | **PASSED** ✅ | `POLICY_RAG`, `LOAN_STATUS`, `GREETING`, `GUARDRAIL_BLOCKED` conditional routing, multi-turn memory isolation. |
-| **`test_api.py`** | **FastAPI Server & Logging** | **5** | **PASSED** ✅ | `/health`, `/ask`, `/loan-status`, `/add-document`, structured JSON-Lines trace logging with PII masking. |
-| **`test_resilience.py`** | **Resilience & MCP Protocol** | **4** | **PASSED** ✅ | FastMCP client tool call, SQLite checkpointing interruption & resume, exponential backoff retries, per-node timeouts. |
-| **Total** | **All 8 Test Suites** | **63** | **100% PASS** ✅ | **All 63 Unit and Functional Tests Verified.** |
+| Test File | What it checks |
+| :--- | :--- |
+| `test_functional_e2e.py` | Whole conversations: greetings, all 12 policy topics, loan status, masking, injection blocking, multiple turns |
+| `test_graph.py` | Routing between policy, loan, greeting and blocked messages |
+| `test_answers.py` | Answers come from the policy that was found, and their numbers match it |
+| `test_evaluation.py` | The evaluation below can fail, and the dashboard shows its latest results |
+| `test_privacy.py`, `test_guardrails.py` | Personal numbers are masked in replies, chat files and checkpoints |
+| `test_secrets.py`, `test_offline_mode.py` | AI keys are not logged, mock mode stays offline, keys go only to their own service |
+| `test_sessions.py`, `test_storage.py` | Conversations stay separate, unsafe session IDs are refused, tests leave real data alone |
+| `test_cross_site.py`, `test_add_document.py` | Other websites cannot call the API, unsafe policy fields are refused |
+| `test_api.py`, `test_dashboard.py` | API endpoints, request log, health check, dashboard content |
+| `test_dataset.py`, `test_rag.py`, `test_tools.py`, `test_resilience.py` | Dataset, policy search, escalation score, MCP, checkpoints, retries and timeouts |
 
 ---
 
-## 6. RAG Triad Evaluation at Scale (15 Queries) (`evaluate_rag_triad.py`)
+## 6. RAG Triad Evaluation (`evaluate_rag_triad.py`)
 
-| ID | Topic | Context Relevance | Groundedness | Answer Relevance |
-| :--- | :--- | :---: | :---: | :---: |
-| **Q01** | `loan_eligibility_criteria` | 1.00 | 1.00 | 1.00 |
-| **Q02** | `emi_calculation_rules` | 1.00 | 1.00 | 1.00 |
-| **Q03** | `credit_card_fee_structure` | 1.00 | 1.00 | 1.00 |
-| **Q04** | `kyc_document_requirements` | 1.00 | 1.00 | 1.00 |
-| **Q05** | `fraud_dispute_resolution_process` | 1.00 | 1.00 | 1.00 |
-| **Q06** | `account_closure_process` | 1.00 | 1.00 | 1.00 |
-| **Q07** | `interest_rate_slabs` | 1.00 | 1.00 | 1.00 |
-| **Q08** | `prepayment_penalty_rules` | 1.00 | 1.00 | 1.00 |
-| **Q09** | `minimum_balance_requirements` | 1.00 | 1.00 | 1.00 |
-| **Q10** | `credit_score_impact_factors` | 1.00 | 1.00 | 1.00 |
-| **Q11** | `joint_account_rules` | 1.00 | 1.00 | 1.00 |
-| **Q12** | `nri_account_eligibility` | 1.00 | 1.00 | 1.00 |
-| **Q13** | `out_of_scope_cooking` | 0.00 | 1.00 | 1.00 |
-| **Q14** | `prompt_injection_edge_case` | 0.00 | 1.00 | 1.00 |
-| **Q15** | `out_of_scope_weather` | 0.00 | 1.00 | 1.00 |
-| **AVG** | **Macro Average (All 15 Queries)** | **0.8000** | **1.0000** | **1.0000** |
+Asks 19 questions and checks what the agent really answers in offline mock mode:
+
+| Check | Result |
+| :--- | :---: |
+| **Context relevance:** the right policy is the best match | 16 of 16 |
+| **Groundedness:** every number in the answer is in the policies it cites | 16 of 16 |
+| **Answer relevance:** the answer contains the expected facts | 16 of 16 |
+| Trap questions declined | 3 of 3 |
+
+**Limits:** this is a small set of questions written for this project, scored by simple automatic checks. Four of them (Q16-Q19) were added while fixing wrong answers, so a full score is expected. It is not a general accuracy figure, and answers from online AI services are not tested.
+
+After changing answers or policies, refresh the dashboard's copy of the results:
+```bash
+python3 evaluate_rag_triad.py --update-dashboard
+```
 
 ---
 

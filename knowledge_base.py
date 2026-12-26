@@ -5,7 +5,7 @@
 # It contains 12 authoritative banking policy documents covering everything from
 # loan eligibility and interest rates to EMI bounce fees and fraud reporting.
 # When a customer asks a policy question, our AI agent searches these documents
-# to formulate a 100% accurate, grounded answer without making things up.
+# to formulate an answer based on written policy.
 # ==============================================================================
 
 import os

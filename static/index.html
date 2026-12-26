@@ -101,7 +101,7 @@
           <i data-lucide="cpu" class="w-3.5 h-3.5 text-blue-400"></i>
           <select id="model-provider" onchange="handleProviderChange()" class="bg-transparent text-slate-200 focus:outline-none cursor-pointer font-medium">
             <option value="mock" class="bg-slate-900 text-slate-200">Built-in Assistant (Instant)</option>
-            <option value="groq" class="bg-slate-900 text-slate-200" selected>Groq Cloud (Llama 3.3)</option>
+            <option value="groq" class="bg-slate-900 text-slate-200" selected>Groq Cloud</option>
             <option value="openai" class="bg-slate-900 text-slate-200">OpenAI (GPT-4o-mini)</option>
             <option value="gemini" class="bg-slate-900 text-slate-200">Google Gemini</option>
           </select>
@@ -1460,7 +1460,7 @@
           sanitized_query: sanitized,
           intent: 'POLICY_RAG',
           answer: `**Cred Support Capabilities & Features**:\n\n` +
-            `1. **📋 Loan Status & Underwriting Risk**: Enter any Application ID (e.g. \`CRD-APP-1001\` or \`CRD-APP-1008\`) to check real-time approval stages, aging, risk scores, and fraud review SLA.\n` +
+            `1. **📋 Loan Status & Underwriting Risk**: Enter any Application ID (e.g. \`CRD-APP-1001\` or \`CRD-APP-1008\`) to check the sample loan's status, aging, risk scores, and fraud review SLA.\n` +
             `2. **📖 Official Banking Policies**: Instant answers on EMI bounce fees (₹500 + 2%), KYC verification rules, personal vs home loan interest rates, and foreclosure penalties.\n` +
             `3. **🛡️ Data Privacy & Safety**: Automatic regex masking of PAN, Aadhaar, and bank account numbers, along with prompt injection defense.\n\n` +
             `*Feel free to click any suggestion above or type a loan ID to get started!*`,

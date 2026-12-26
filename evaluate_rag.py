@@ -154,7 +154,7 @@ def compare_both_strategies() -> None:
     recommendation = (
         f"DEPLOYMENT RECOMMENDATION:\n"
         f"We recommend deploying the Sentence-Based Chunking strategy. In empirical evaluation, "
-        f"Sentence-Based Chunking achieved an average Recall@3 of {sentence_eval['avg_recall']:.4f} (100.0%) and "
+        f"Sentence-Based Chunking achieved an average Recall@3 of {sentence_eval['avg_recall']:.4f} and "
         f"Precision@3 of {sentence_eval['avg_precision']:.4f}, compared to Fixed-Size Overlap Chunking "
         f"(Recall@3: {fixed_eval['avg_recall']:.4f}, Precision@3: {fixed_eval['avg_precision']:.4f}). "
         f"Sentence chunking preserves atomic policy clauses, eliminates partial-word boundaries, "

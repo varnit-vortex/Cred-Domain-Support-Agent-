@@ -5,7 +5,7 @@
 # When you open the application in Google Chrome or send an API request from
 # an external system, this file receives the HTTP requests.
 # It serves our modern FinTech dashboard HTML, exposes API endpoints (/ask, /loan-status, /health),
-# and automatically writes PII-safe audit logs to disk for compliance and security!
+# and automatically writes request logs to disk, with personal numbers and AI keys masked.
 # ==============================================================================
 
 import logging
@@ -91,7 +91,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Cred Domain Support Agent API",
-    description="Production-minded lending operations & policy support agent with LangGraph orchestration",
+    description="Capstone demo: lending operations & policy support agent with LangGraph orchestration",
     version="1.0.0",
     lifespan=lifespan
 )
@@ -124,7 +124,7 @@ async def structured_logging_middleware(request: Request, call_next):
     response: Response = await call_next(request)
     duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
 
-    # Build PII-safe structured JSON-Lines log entry
+    # Build masked structured JSON-Lines log entry
     log_entry = {
         "trace_id": trace_id,
         "timestamp": datetime.now().isoformat(),
