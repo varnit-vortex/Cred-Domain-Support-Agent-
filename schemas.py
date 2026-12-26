@@ -86,7 +86,7 @@ class LoanStatusRequest(BaseModel):
 # This schema defines the structure required to add a brand new policy document
 # into our vector knowledge base dynamically at runtime via the API.
 class AddDocumentRequest(BaseModel):
-    doc_id: str = Field(..., json_schema_extra={"example": "KB-DOC-013"})
-    title: str = Field(..., json_schema_extra={"example": "Digital Gold Lending Policy"})
-    topic: str = Field(..., json_schema_extra={"example": "digital_gold_lending"})
-    content: str = Field(..., json_schema_extra={"example": "Cred provides instant loans backed by 24K digital gold vault reserves up to 75% LTV."})
+    doc_id: str = Field(..., pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", json_schema_extra={"example": "KB-DOC-013"})
+    title: str = Field(..., min_length=1, max_length=200, json_schema_extra={"example": "Digital Gold Lending Policy"})
+    topic: str = Field(..., pattern=r"^[a-z0-9_]{1,64}$", json_schema_extra={"example": "digital_gold_lending"})
+    content: str = Field(..., min_length=1, max_length=20000, json_schema_extra={"example": "Cred provides instant loans backed by 24K digital gold vault reserves up to 75% LTV."})

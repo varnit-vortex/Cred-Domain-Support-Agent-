@@ -969,13 +969,13 @@
           loanCardHtml = `
             <div class="mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs shadow-sm">
               <div class="flex justify-between items-center mb-2">
-                <span class="font-bold text-slate-900 mono">${ld.record_id} (${ld.category})</span>
+                <span class="font-bold text-slate-900 mono">${escapeHtml(ld.record_id)} (${escapeHtml(ld.category)})</span>
                 <span class="px-2.5 py-0.5 rounded-full font-bold text-[10px] ${isEsc ? 'bg-rose-100 text-rose-700 border border-rose-200' : 'bg-emerald-100 text-emerald-700 border border-emerald-200'}">
                   ${isEsc ? '🚨 Priority Review' : '🟢 Standard Processing'}
                 </span>
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2 font-mono text-[11px] text-slate-600">
-                <div>Status: <strong class="text-slate-900">${ld.status}</strong></div>
+                <div>Status: <strong class="text-slate-900">${escapeHtml(ld.status)}</strong></div>
                 <div>Amount: <strong class="text-slate-900">₹${ld.loan_amount_inr.toLocaleString()}</strong></div>
                 <div>Aging: <strong class="text-slate-900">${ld.days_since_created} days</strong></div>
                 <div>Risk Score: <strong class="text-slate-900">${ld.escalation_score.toFixed(4)}</strong></div>
@@ -1009,8 +1009,8 @@
                 <div class="mt-3 pt-2.5 border-t ${isDark ? 'border-slate-700/80' : 'border-slate-100'} flex flex-wrap gap-1.5 items-center">
                   <span class="text-[11px] text-slate-400 font-medium">Policy References:</span>
                   ${data.sources.map(s => `
-                    <button onclick="openPolicyModal('${s}')" class="px-2.5 py-1 rounded-lg ${isDark ? 'bg-blue-950/80 border-blue-800/80 text-blue-300' : 'bg-blue-50 border-blue-200 text-blue-700'} font-semibold text-xs border transition">
-                      ${s}
+                    <button data-doc-id="${escapeHtml(s)}" onclick="openPolicyModal(this.dataset.docId)" class="px-2.5 py-1 rounded-lg ${isDark ? 'bg-blue-950/80 border-blue-800/80 text-blue-300' : 'bg-blue-50 border-blue-200 text-blue-700'} font-semibold text-xs border transition">
+                      ${escapeHtml(s)}
                     </button>
                   `).join('')}
                 </div>
@@ -1083,7 +1083,8 @@
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     // Loan Status Evaluation
@@ -1092,7 +1093,7 @@
       if (!id) return;
 
       const resultBox = document.getElementById('loan-result-box');
-      resultBox.innerHTML = '<div class="text-xs text-slate-400 text-center py-4">Checking record ${id}...</div>';
+      resultBox.innerHTML = '<div class="text-xs text-slate-400 text-center py-4">Checking record ' + escapeHtml(id) + '...</div>';
 
       let data;
       try {
@@ -1124,7 +1125,7 @@
               : 'Application is operating within normal underwriting turnaround SLA.'
           };
         } else {
-          resultBox.innerHTML = '<div class="text-xs text-rose-400 text-center py-4">Loan ID ' + id + ' not found in the database.</div>';
+          resultBox.innerHTML = '<div class="text-xs text-rose-400 text-center py-4">Loan ID ' + escapeHtml(id) + ' not found in the database.</div>';
           return;
         }
       }
@@ -1134,8 +1135,8 @@
         <div class="space-y-3">
           <div class="flex justify-between items-center pb-2 border-b border-slate-800">
             <div>
-              <span class="font-bold text-white mono text-sm">${data.record_id}</span>
-              <span class="text-xs text-slate-400 ml-1">(${data.category})</span>
+              <span class="font-bold text-white mono text-sm">${escapeHtml(data.record_id)}</span>
+              <span class="text-xs text-slate-400 ml-1">(${escapeHtml(data.category)})</span>
             </div>
             <span class="px-2.5 py-0.5 rounded-full font-bold text-xs ${isEsc ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'}">
               ${isEsc ? '🚨 Priority Review' : '🟢 Standard SLA'}
@@ -1144,7 +1145,7 @@
 
           <div class="grid grid-cols-2 gap-2 text-xs font-mono">
             <div class="p-2 rounded-lg bg-slate-950 border border-slate-800">
-              <span class="text-slate-400">Status:</span> <strong class="text-white">${data.status}</strong>
+              <span class="text-slate-400">Status:</span> <strong class="text-white">${escapeHtml(data.status)}</strong>
             </div>
             <div class="p-2 rounded-lg bg-slate-950 border border-slate-800">
               <span class="text-slate-400">Amount:</span> <strong class="text-white">₹${data.loan_amount_inr.toLocaleString()}</strong>
@@ -1168,7 +1169,7 @@
           </div>
 
           <div class="text-[11px] text-slate-300 bg-slate-950 p-2.5 rounded-lg border border-slate-800">
-            <strong>Assessment:</strong> ${data.escalation_reason}
+            <strong>Assessment:</strong> ${escapeHtml(data.escalation_reason)}
           </div>
         </div>
       `;
