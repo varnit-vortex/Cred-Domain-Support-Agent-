@@ -17,7 +17,6 @@ from typing import Dict, Any
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -73,13 +72,8 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# No cross-origin access is allowed. The dashboard is served by this same server, so it
+# does not need it, and other websites must not be able to call this API from a visitor's browser.
 
 
 @app.middleware("http")
