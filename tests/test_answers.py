@@ -1,10 +1,9 @@
 # Checks that the offline answer comes from the policy that was found, not from
 # loose keywords in the question. The first four questions used to get the wrong policy.
 
-import re
-
 import pytest
 
+from evaluate_rag_triad import numbers_in
 from graph import run_agent
 from knowledge_base import KNOWLEDGE_BASE_DOCS
 from llm_engine import TOPIC_ANSWERS
@@ -24,14 +23,6 @@ def test_answer_matches_the_policy_found(question, source, fact):
 
 
 def test_every_number_in_a_ready_made_answer_is_in_its_policy():
-    words = {"two": "2", "three": "3", "five": "5", "seven": "7", "six": "6", "zero": "0", "total": "100"}
     for doc in KNOWLEDGE_BASE_DOCS:
-        if doc["topic"] not in TOPIC_ANSWERS:
-            continue
-        policy = doc["content"].lower().replace("completely exempt", "zero")
-        for word, digit in words.items():
-            policy = re.sub(rf"\b{word}\b", digit, policy)
-        allowed = {float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", policy)}
-        for fact in TOPIC_ANSWERS[doc["topic"]][1]:
-            for number in re.findall(r"\d[\d,]*(?:\.\d+)?", fact):
-                assert float(number.replace(",", "")) in allowed, f"{doc['doc_id']}: {number} in '{fact}'"
+        for fact in TOPIC_ANSWERS.get(doc["topic"], ("", []))[1]:
+            assert numbers_in(fact) <= numbers_in(doc["content"]), f"{doc['doc_id']}: {fact}"

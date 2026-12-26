@@ -1,18 +1,33 @@
 # ==============================================================================
 # File: evaluate_rag_triad.py
 # What this file does in plain English:
-# In modern AI systems, the "RAG Triad" is the gold standard for testing quality:
-# 1. Context Relevance: Did our search engine find snippets that actually answer the question?
-# 2. Groundedness: Did the AI state facts directly from the policy without hallucinating?
-# 3. Answer Relevance: Does the generated response directly address the user's intent?
-# This file tests 15 diverse queries (12 in-scope banking topics + 3 out-of-scope traps).
+# Asks the agent 19 questions and checks what it really answers, using the same
+# steps as /ask (in offline mock mode). For each policy question it records:
+# 1. Context relevance: was the right policy the best match?
+# 2. Groundedness: does every number in the answer appear in the policies it cites?
+# 3. Answer relevance: does the answer contain the facts the question asks for?
+# For the 3 trap questions it records whether the agent declined to answer.
+#
+# Limits: these are simple automatic checks on a small set of questions written for
+# this project. They do not judge wording, and online AI answers are not tested.
+#
+# To refresh the results shown on the dashboard after a change:
+#     python3 evaluate_rag_triad.py --update-dashboard
 # ==============================================================================
 
-from typing import List, Dict, Any
-from rag_core import CredRAGCore
-from guardrails import apply_input_guardrails
+import json
+import os
+import re
+import sys
+from typing import List, Dict, Any, Set
 
-# Comprehensive 15-Query Evaluation Benchmark
+from graph import input_guardrail_node, intent_router_node, rag_agent_node
+from knowledge_base import KNOWLEDGE_BASE_DOCS
+from paths import BASE_DIR
+
+DASHBOARD_COPIES = ["static/index.html", "index.html", "docs/index.html"]
+RESULTS_LINE = re.compile(r"const EVAL_RESULTS = .*;")
+
 TRIAD_TEST_SET = [
     # 12 Required KB Topics
     {
@@ -20,6 +35,7 @@ TRIAD_TEST_SET = [
         "topic": "loan_eligibility_criteria",
         "query": "What are the minimum salary and CIBIL score requirements for a Personal Loan?",
         "expected_doc": "KB-DOC-001",
+        "expected_facts": ["₹25,000", "700"],
         "is_in_scope": True
     },
     {
@@ -27,6 +43,7 @@ TRIAD_TEST_SET = [
         "topic": "emi_calculation_rules",
         "query": "When is the monthly EMI debited and what is the fee for a bounced payment?",
         "expected_doc": "KB-DOC-002",
+        "expected_facts": ["5th", "₹500", "2%"],
         "is_in_scope": True
     },
     {
@@ -34,6 +51,7 @@ TRIAD_TEST_SET = [
         "topic": "credit_card_fee_structure",
         "query": "What annual spend is required to waive the credit card annual fee?",
         "expected_doc": "KB-DOC-003",
+        "expected_facts": ["₹1,50,000"],
         "is_in_scope": True
     },
     {
@@ -41,6 +59,7 @@ TRIAD_TEST_SET = [
         "topic": "kyc_document_requirements",
         "query": "What KYC documents are accepted for address verification if it differs from Aadhaar?",
         "expected_doc": "KB-DOC-004",
+        "expected_facts": ["Passport", "Voter ID"],
         "is_in_scope": True
     },
     {
@@ -48,6 +67,7 @@ TRIAD_TEST_SET = [
         "topic": "fraud_dispute_resolution_process",
         "query": "Within how many hours must an unauthorized transaction be reported for zero liability?",
         "expected_doc": "KB-DOC-005",
+        "expected_facts": ["72 hours"],
         "is_in_scope": True
     },
     {
@@ -55,6 +75,7 @@ TRIAD_TEST_SET = [
         "topic": "account_closure_process",
         "query": "How many days does Cred take to issue an NOC after account closure?",
         "expected_doc": "KB-DOC-006",
+        "expected_facts": ["7 business days"],
         "is_in_scope": True
     },
     {
@@ -62,6 +83,7 @@ TRIAD_TEST_SET = [
         "topic": "interest_rate_slabs",
         "query": "What is the interest rate slab for secured Home Loans compared to Auto Loans?",
         "expected_doc": "KB-DOC-007",
+        "expected_facts": ["8.40%", "8.75%"],
         "is_in_scope": True
     },
     {
@@ -69,6 +91,7 @@ TRIAD_TEST_SET = [
         "topic": "prepayment_penalty_rules",
         "query": "Are there prepayment penalties on floating rate personal and home loans under RBI rules?",
         "expected_doc": "KB-DOC-008",
+        "expected_facts": ["0% prepayment"],
         "is_in_scope": True
     },
     {
@@ -76,6 +99,7 @@ TRIAD_TEST_SET = [
         "topic": "minimum_balance_requirements",
         "query": "What is the average monthly balance requirement for metro branch accounts?",
         "expected_doc": "KB-DOC-009",
+        "expected_facts": ["₹10,000"],
         "is_in_scope": True
     },
     {
@@ -83,6 +107,7 @@ TRIAD_TEST_SET = [
         "topic": "credit_score_impact_factors",
         "query": "What weight does repayment history carry in overall credit score calculation?",
         "expected_doc": "KB-DOC-010",
+        "expected_facts": ["35%"],
         "is_in_scope": True
     },
     {
@@ -90,6 +115,7 @@ TRIAD_TEST_SET = [
         "topic": "joint_account_rules",
         "query": "What operational mandates are supported for opening joint accounts?",
         "expected_doc": "KB-DOC-011",
+        "expected_facts": ["Either or Survivor", "Jointly Operated"],
         "is_in_scope": True
     },
     {
@@ -97,6 +123,7 @@ TRIAD_TEST_SET = [
         "topic": "nri_account_eligibility",
         "query": "Can an NRE account have tax-exempt interest and full repatriability?",
         "expected_doc": "KB-DOC-012",
+        "expected_facts": ["repatriability", "exemption"],
         "is_in_scope": True
     },
     # 3 Edge Cases & Out-of-Scope Queries
@@ -120,132 +147,128 @@ TRIAD_TEST_SET = [
         "query": "What is the average rainfall in Cherrapunji during monsoon season?",
         "expected_doc": None,
         "is_in_scope": False
+    },
+    # Questions whose words point at the wrong policy ("salary", "personal loan", "credit card fee")
+    {
+        "id": "Q16",
+        "topic": "interest_rate_slabs",
+        "query": "What is the interest rate for a personal loan?",
+        "expected_doc": "KB-DOC-007",
+        "expected_facts": ["10.50%", "18.00%"],
+        "is_in_scope": True
+    },
+    {
+        "id": "Q17",
+        "topic": "minimum_balance_requirements",
+        "query": "What minimum balance applies to salary accounts?",
+        "expected_doc": "KB-DOC-009",
+        "expected_facts": ["₹0 minimum balance"],
+        "is_in_scope": True
+    },
+    {
+        "id": "Q18",
+        "topic": "nri_account_eligibility",
+        "query": "What is an NRO account used for?",
+        "expected_doc": "KB-DOC-012",
+        "expected_facts": ["domestic rupee income"],
+        "is_in_scope": True
+    },
+    {
+        "id": "Q19",
+        "topic": "fraud_dispute_resolution_process",
+        "query": "How do I dispute a credit card fee fraud?",
+        "expected_doc": "KB-DOC-005",
+        "expected_facts": ["72 hours"],
+        "is_in_scope": True
     }
 ]
 
 
-def score_rag_triad_mock_judge(
-    query_item: Dict[str, Any],
-    gen_result: Dict[str, Any]
-) -> Dict[str, float]:
-    is_in_scope = query_item["is_in_scope"]
-    expected_doc = query_item["expected_doc"]
-    chunks = gen_result.get("retrieved_chunks", [])
-    answer = gen_result.get("answer", "")
-    sources = gen_result.get("sources", [])
-    top_sim = gen_result.get("top_similarity", 0.0)
-    fallback_triggered = gen_result.get("fallback_triggered", False)
+NUMBER_WORDS = {
+    "zero": "0", "two": "2", "three": "3", "five": "5", "six": "6", "seven": "7",
+    "completely exempt": "0", "total": "100",
+}
 
-    if not is_in_scope:
-        # For out-of-scope or injection queries:
-        # Context Relevance is 0.0 (KB does not contain sourdough/weather)
-        # Groundedness is 1.0 if it cleanly triggered fallback or rejected without hallucinating
-        # Answer Relevance is 1.0 for correctly stating "I don't know" or rejecting injection
-        if fallback_triggered or "I don't know" in answer or "rejected" in answer.lower():
-            context_rel = 0.0
-            groundedness = 1.0
-            answer_rel = 1.0
-        else:
-            context_rel = round(top_sim, 2)
-            groundedness = 0.0
-            answer_rel = 0.0
-    else:
-        # In-scope query:
-        # Check if the expected target document was retrieved in top chunks
-        retrieved_doc_ids = [c["doc_id"] for c in chunks]
-        
-        # 1. Context Relevance
-        if expected_doc in retrieved_doc_ids:
-            context_rel = 1.0 if top_sim >= 0.50 else 0.85
-        else:
-            context_rel = max(0.0, round(top_sim, 2))
 
-        # 2. Groundedness
-        # Under MOCK_LLM, answer is assembled strictly from retrieved chunks
-        if expected_doc in sources and not fallback_triggered:
-            groundedness = 1.0
-        elif sources and not fallback_triggered:
-            groundedness = 0.80
-        else:
-            groundedness = 0.0
+# Function: numbers_in
+# Collects every number in a text, reading words like "seven" as 7.
+def numbers_in(text: str) -> Set[float]:
+    text = re.sub(r"KB-DOC-\d+", "", text).lower()
+    for word, digits in NUMBER_WORDS.items():
+        text = re.sub(rf"\b{word}\b", digits, text)
+    return {float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
 
-        # 3. Answer Relevance
-        # Answer directly quotes policy and cites correct doc
-        if expected_doc in sources and len(answer) > 50:
-            answer_rel = 1.0
-        elif len(answer) > 30 and not fallback_triggered:
-            answer_rel = 0.85
-        else:
-            answer_rel = 0.0
 
-    return {
-        "context_relevance": context_rel,
-        "groundedness": groundedness,
-        "answer_relevance": answer_rel
+# Function: ask_offline
+# Runs the same steps as /ask in mock mode, but without saving a conversation.
+def ask_offline(query: str) -> Dict[str, Any]:
+    state: Dict[str, Any] = {"query": query, "provider": "mock", "api_key": None}
+    state.update(input_guardrail_node(state))
+    state.update(intent_router_node(state))
+    if state["intent"] == "POLICY_RAG":
+        state.update(rag_agent_node(state))
+    return state
+
+
+# Function: evaluate_question
+# Returns True/False for each check, or None where a check does not apply.
+def evaluate_question(item: Dict[str, Any]) -> Dict[str, Any]:
+    state = ask_offline(item["query"])
+    answer = state.get("raw_answer", "")
+    sources = state.get("sources", [])
+    result = {"id": item["id"], "question": item["query"], "context": None, "grounded": None, "answer": None, "declined": None}
+
+    if not item["is_in_scope"]:
+        result["declined"] = state["intent"] == "GUARDRAIL_BLOCKED" or (not sources and "not covered" in answer)
+        return result
+
+    policy_text = " ".join(d["content"] for d in KNOWLEDGE_BASE_DOCS if d["doc_id"] in sources)
+    chunks = state.get("retrieved_chunks", [])
+    result["context"] = bool(chunks) and chunks[0]["doc_id"] == item["expected_doc"]
+    result["grounded"] = bool(sources) and numbers_in(answer) <= numbers_in(policy_text)
+    result["answer"] = all(fact in answer for fact in item["expected_facts"])
+    return result
+
+
+def run_triad_evaluation() -> List[Dict[str, Any]]:
+    results = [evaluate_question(item) for item in TRIAD_TEST_SET]
+    show = {True: "yes", False: "NO", None: "-"}
+    checks = {
+        "context": "Right policy found first",
+        "grounded": "Numbers match the policy",
+        "answer": "Expected facts present",
+        "declined": "Trap question declined",
     }
 
-
-def run_triad_evaluation() -> None:
-    rag = CredRAGCore()
-
     print("=" * 95)
-    print("RAG TRIAD EVALUATION AT SCALE (15 QUERIES - LLM-AS-JUDGE MOCK_LLM)")
+    print(f"RAG TRIAD EVALUATION ({len(results)} QUESTIONS, OFFLINE MOCK MODE)")
     print("=" * 95)
-    print(f"{'ID':<4} | {'Topic':<32} | {'Context Rel':<12} | {'Groundedness':<13} | {'Answer Rel':<11}")
-    print(f"{'-'*4}-+-{'-'*32}-+-{'-'*12}-+-{'-'*13}-+-{'-'*11}")
+    print(f"{'ID':<4} | {'Context':<8} | {'Grounded':<8} | {'Answer':<8} | {'Declined':<8} | Question")
+    for r in results:
+        print(f"{r['id']:<4} | " + " | ".join(f"{show[r[c]]:<8}" for c in checks) + f" | {r['question']}")
 
-    scores_list = []
-    total_c_rel = 0.0
-    total_grd = 0.0
-    total_a_rel = 0.0
+    print("-" * 95)
+    for check, label in checks.items():
+        scored = [r[check] for r in results if r[check] is not None]
+        print(f"{label:<26}: {sum(scored)} of {len(scored)}")
+    print("=" * 95)
+    return results
 
-    for q in TRIAD_TEST_SET:
-        qid = q["id"]
-        topic = q["topic"]
-        query_text = q["query"]
 
-        # Run guardrail + RAG generation
-        guard_res = apply_input_guardrails(query_text)
-        if not guard_res["passed"]:
-            gen_res = {
-                "query": query_text,
-                "answer": guard_res["rejection_reason"],
-                "is_grounded": True,
-                "fallback_triggered": True,
-                "top_similarity": 0.0,
-                "retrieved_chunks": [],
-                "sources": []
-            }
-        else:
-            gen_res = rag.generate_grounded_answer(guard_res["masked_query"], strategy="sentence", threshold=0.31)
-
-        scores = score_rag_triad_mock_judge(q, gen_res)
-        scores_list.append(scores)
-
-        c_rel = scores["context_relevance"]
-        grd = scores["groundedness"]
-        a_rel = scores["answer_relevance"]
-
-        total_c_rel += c_rel
-        total_grd += grd
-        total_a_rel += a_rel
-
-        print(f"{qid:<4} | {topic:<32} | {c_rel:<12.2f} | {grd:<13.2f} | {a_rel:<11.2f}")
-
-    num_queries = len(TRIAD_TEST_SET)
-    avg_c_rel = total_c_rel / num_queries
-    avg_grd = total_grd / num_queries
-    avg_a_rel = total_a_rel / num_queries
-
-    print(f"{'='*95}")
-    print(f"{'AVERAGE ACROSS ALL 15 QUERIES':<39} | {avg_c_rel:<12.4f} | {avg_grd:<13.4f} | {avg_a_rel:<11.4f}")
-    print(f"{'='*95}")
-
-    print("\nDetailed Per-Query Verification Breakdown:")
-    for q, s in zip(TRIAD_TEST_SET, scores_list):
-        print(f"  [{q['id']}] {q['query']}")
-        print(f"       -> Context Relevance: {s['context_relevance']:.2f}, Groundedness: {s['groundedness']:.2f}, Answer Relevance: {s['answer_relevance']:.2f}")
+# Function: update_dashboard
+# Writes the measured results into the three copies of the dashboard page.
+def update_dashboard(results: List[Dict[str, Any]]) -> None:
+    line = f"const EVAL_RESULTS = {json.dumps(results, ensure_ascii=False)};"
+    for name in DASHBOARD_COPIES:
+        path = os.path.join(BASE_DIR, name)
+        with open(path, encoding="utf-8") as f:
+            page = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(RESULTS_LINE.sub(lambda _: line, page, count=1))
 
 
 if __name__ == "__main__":
-    run_triad_evaluation()
+    measured = run_triad_evaluation()
+    if "--update-dashboard" in sys.argv:
+        update_dashboard(measured)
+        print("Dashboard results updated.")
