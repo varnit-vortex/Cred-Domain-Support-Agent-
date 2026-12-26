@@ -11,6 +11,8 @@
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field
 
+from memory import SESSION_ID_PATTERN
+
 
 # Class: GuardrailStatus
 # What it represents:
@@ -65,9 +67,10 @@ class AgentResponse(BaseModel):
 # What it represents:
 # This is the incoming package when a user or client sends a question to POST /ask.
 # It holds the query string, optional session identifier, and optional model choice.
+# Without a session ID the server starts a new private session and returns its ID.
 class AskRequest(BaseModel):
     query: str = Field(..., json_schema_extra={"example": "What are the KYC documents required for a loan?"})
-    session_id: Optional[str] = Field(default="session-001", json_schema_extra={"example": "session-001"})
+    session_id: Optional[str] = Field(default=None, pattern=SESSION_ID_PATTERN, json_schema_extra={"example": "session-001"})
     provider: Optional[str] = Field(default="mock", json_schema_extra={"example": "mock"})
     api_key: Optional[str] = Field(default=None, json_schema_extra={"example": None})
 
@@ -78,7 +81,7 @@ class AskRequest(BaseModel):
 # an application ID (like CRD-APP-1001) through the POST /loan-status endpoint.
 class LoanStatusRequest(BaseModel):
     record_id: str = Field(..., json_schema_extra={"example": "CRD-APP-1001"})
-    session_id: Optional[str] = Field(default="session-001", json_schema_extra={"example": "session-001"})
+    session_id: Optional[str] = Field(default=None, pattern=SESSION_ID_PATTERN, json_schema_extra={"example": "session-001"})
 
 
 # Class: AddDocumentRequest

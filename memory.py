@@ -10,6 +10,7 @@
 
 import os
 import json
+import re
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 
@@ -18,6 +19,11 @@ from paths import DATA_DIR
 
 # Folder where conversation JSON files are stored on disk
 CONVERSATIONS_DIR = os.path.join(DATA_DIR, "conversations")
+
+
+# A session ID becomes a file name, so only these characters are allowed. Anything else is
+# refused rather than cleaned up, because cleaning made different IDs ("a/b" and "ab") share a file.
+SESSION_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 
 
 # Class: ConversationMemory
@@ -34,10 +40,11 @@ class ConversationMemory:
         os.makedirs(self.storage_dir, exist_ok=True)
 
     # Method: _get_file_path
-    # Cleans the session ID so it's safe to use as a filename on your computer.
+    # Checks that the session ID is safe to use as a filename, then builds the file path.
     def _get_file_path(self, session_id: str) -> str:
-        safe_id = "".join([c for c in session_id if c.isalnum() or c in ("-", "_")])
-        return os.path.join(self.storage_dir, f"{safe_id}.json")
+        if not re.fullmatch(SESSION_ID_PATTERN, session_id):
+            raise ValueError("Invalid session ID")
+        return os.path.join(self.storage_dir, f"{session_id}.json")
 
     # Method: load_history
     # Reads the JSON file for a given session and returns the list of all past turns.

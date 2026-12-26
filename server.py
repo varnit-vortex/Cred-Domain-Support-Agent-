@@ -8,6 +8,7 @@
 # and automatically writes PII-safe audit logs to disk for compliance and security!
 # ==============================================================================
 
+import logging
 import os
 import time
 import uuid
@@ -32,6 +33,8 @@ from tools import check_loan_application_status
 from guardrails import mask_fixed_format_pii
 from chunking import chunk_fixed_size, chunk_sentence_based
 from paths import DATA_DIR
+
+logger = logging.getLogger("cred.server")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -171,13 +174,15 @@ def ask_agent(req: AskRequest) -> AgentResponse:
     try:
         response_dict = run_agent(
             query=req.query,
-            session_id=req.session_id or "default_session",
+            session_id=req.session_id or uuid.uuid4().hex,
             provider=req.provider or "mock",
             api_key=req.api_key
         )
         return AgentResponse(**response_dict)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Agent execution error: {str(e)}")
+    except Exception:
+        # Details go to the server's console only; they can reveal folder paths and settings
+        logger.exception("Could not answer /ask request")
+        raise HTTPException(status_code=500, detail="Something went wrong while answering. Please try again.")
 
 
 @app.post("/loan-status", response_model=LoanApplicationStatusResponse)

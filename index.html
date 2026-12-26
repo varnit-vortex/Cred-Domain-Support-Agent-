@@ -717,6 +717,16 @@
       if (lbl) lbl.innerText = 'Key Set';
     }
 
+    // Random, so each browser gets its own conversation
+    function getSessionId() {
+      let id = localStorage.getItem('cred_session_id');
+      if (!id) {
+        id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem('cred_session_id', id);
+      }
+      return id;
+    }
+
     function toggleApiKeyModal() {
       const m = document.getElementById('key-modal');
       const isHidden = m.classList.contains('hidden') || m.style.display === 'none';
@@ -943,7 +953,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               query: query,
-              session_id: 'session_web_001',
+              session_id: getSessionId(),
               provider: provider,
               api_key: currentApiKey || null
             })
