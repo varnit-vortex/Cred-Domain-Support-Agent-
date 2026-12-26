@@ -908,14 +908,18 @@
               api_key: currentApiKey || null
             })
           });
+          const fromServer = (res.headers.get('content-type') || '').includes('application/json');
           if (res.ok) {
             data = await res.json();
+          } else if (fromServer) {
+            data = { answer: 'Sorry, the server could not answer this (error ' + res.status + '). Please try again.', sources: [] };
           } else {
             throw new Error('Server returned ' + res.status);
           }
         } catch (err) {
           console.log('Using client fallback...', err);
           data = await runClientSideAgent(query, provider, currentApiKey);
+          data.answered_in_browser = true;
         }
 
         let formattedAnswer = escapeHtml(data.answer)
@@ -977,6 +981,8 @@
                   `).join('')}
                 </div>
               ` : ''}
+
+              ${data.answered_in_browser ? '<div class="mt-2 text-[11px] text-amber-600">Server not reached. Answered from the sample data built into this page.</div>' : ''}
 
               <!-- Action Bar -->
               <div class="mt-3 pt-2.5 border-t ${isDark ? 'border-slate-700/80' : 'border-slate-100'} flex items-center justify-between text-xs text-slate-400">
@@ -1058,19 +1064,28 @@
       resultBox.innerHTML = '<div class="text-xs text-slate-400 text-center py-4">Checking record ' + escapeHtml(id) + '...</div>';
 
       let data;
+      let note = '';
       try {
         const res = await fetch('/loan-status', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ loan_application_id: id })
+          body: JSON.stringify({ record_id: id })
         });
+        const fromServer = (res.headers.get('content-type') || '').includes('application/json');
         if (res.ok) {
           data = await res.json();
+        } else if (fromServer) {
+          // The server answered, so show its answer instead of built-in data
+          const text = res.status === 404
+            ? 'Loan ID ' + id + ' was not found.'
+            : 'The server could not look up this loan (error ' + res.status + ').';
+          resultBox.innerHTML = '<div class="text-xs text-rose-400 text-center py-4">' + escapeHtml(text) + '</div>';
+          return;
         } else {
           throw new Error('Server returned ' + res.status);
         }
       } catch (err) {
-        console.log('Using client loan lookup fallback...');
+        note = 'Server not reached. Showing the sample data built into this page.';
         const record = DATASET_RECORDS.find(r => r.id === id);
         if (record) {
           data = {
@@ -1133,6 +1148,7 @@
           <div class="text-[11px] text-slate-300 bg-slate-950 p-2.5 rounded-lg border border-slate-800">
             <strong>Assessment:</strong> ${escapeHtml(data.escalation_reason)}
           </div>
+          ${note ? `<div class="text-[11px] text-amber-400">${note}</div>` : ''}
         </div>
       `;
     }
@@ -1464,9 +1480,31 @@
 
       // Check Loan ID
       const loanMatch = query.match(/CRD-APP-\d{4}/i);
-      if (loanMatch || qLower.includes('status') || qLower.includes('application') || qLower.includes('track')) {
-        const targetId = loanMatch ? loanMatch[0].toUpperCase() : 'CRD-APP-1001';
+      if (loanMatch || ['loan status', 'application status', 'check application', 'track my loan'].some(k => qLower.includes(k))) {
+        const targetId = loanMatch ? loanMatch[0].toUpperCase() : null;
         const record = DATASET_RECORDS.find(r => r.id === targetId);
+
+        if (!record) {
+          return {
+            query: sanitized,
+            sanitized_query: sanitized,
+            intent: 'LOAN_STATUS',
+            answer: targetId
+              ? `Loan application '${targetId}' was not found.`
+              : 'Please provide a loan application ID in the format **CRD-APP-XXXX** (e.g., `CRD-APP-1001`) to look up your status.',
+            sources: [],
+            loan_details: null,
+            guardrail_status: {
+              passed: true,
+              pii_detected: piiDetected,
+              masked_query: sanitized,
+              prompt_injection_detected: false,
+              policy_match_found: false,
+              rejection_reason: null
+            },
+            model_used: 'Cred Lending Service'
+          };
+        }
 
         if (record) {
           const isEsc = record.score >= 0.65;

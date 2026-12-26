@@ -38,3 +38,14 @@ def test_no_unmeasured_quality_scores():
 def test_policy_match_is_not_called_verified():
     assert "groundedness_verified" not in HTML
     assert "Cred Verified" not in HTML
+
+
+def test_loan_search_sends_the_field_the_server_expects():
+    from schemas import LoanStatusRequest
+    body = re.search(r"fetch\('/loan-status'.*?JSON\.stringify\(\{ (\w+): id \}\)", HTML, re.S).group(1)
+    assert body in LoanStatusRequest.model_fields
+
+
+def test_page_says_when_it_uses_built_in_data():
+    assert HTML.count("Server not reached.") == 2
+    assert ": 'CRD-APP-1001';" not in HTML  # must not guess a loan ID
