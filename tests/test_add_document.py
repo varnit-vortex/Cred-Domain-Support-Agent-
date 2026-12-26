@@ -1,9 +1,8 @@
 # Checks that a new policy with a dangerous or oversized field is refused.
 
 import pytest
-from fastapi.testclient import TestClient
+from tests.clients import admin_client
 
-from server import app
 
 GOOD = {"doc_id": "KB-DOC-900", "title": "Test Policy", "topic": "test_policy", "content": "A short test policy."}
 
@@ -20,4 +19,4 @@ GOOD = {"doc_id": "KB-DOC-900", "title": "Test Policy", "topic": "test_policy", 
     ("content", "x" * 20001),
 ])
 def test_bad_policy_fields_are_refused(field, value):
-    assert TestClient(app).post("/add-document", json={**GOOD, field: value}).status_code == 422
+    assert admin_client().post("/add-document", json={**GOOD, field: value}).status_code == 422

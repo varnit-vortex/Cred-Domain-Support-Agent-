@@ -23,3 +23,8 @@ def test_readme_makes_no_unsupported_claims():
         readme = f.read().lower()
     for claim in ("production-grade", "pii-safe", "63 / 63", "100% pass"):
         assert claim not in readme
+
+
+def test_readme_says_the_login_is_demo_level():
+    with open(os.path.join(BASE_DIR, "README.md"), encoding="utf-8") as f:
+        assert "demo-level login, not individual user accounts" in f.read()

@@ -11,18 +11,17 @@
 import os
 import json
 import pytest
-from fastapi.testclient import TestClient
 
 from graph import run_agent
 from memory import ConversationMemory
 from schemas import AgentResponse
-from server import app
 from tools import check_loan_application_status
+from tests.clients import user_client
 
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    return user_client()
 
 
 # ============================================================================

@@ -4,13 +4,13 @@ import os
 import re
 
 import pytest
-from fastapi.testclient import TestClient
 
 import server
 from memory import CONVERSATIONS_DIR, ConversationMemory
 from tests.test_dashboard import HTML
+from tests.clients import user_client
 
-client = TestClient(server.app)
+client = user_client()
 BAD_IDS = ["../../evil", "/etc/passwd", "a/b", "a.b", "", "x" * 65, "name\n", "नाम"]
 
 

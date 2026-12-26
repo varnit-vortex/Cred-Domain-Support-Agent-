@@ -4,11 +4,11 @@
 import json
 
 import pytest
-from fastapi.testclient import TestClient
 
 import llm_engine
-from server import LOG_FILE, app
+from server import LOG_FILE
 from tests.test_dashboard import HTML
+from tests.clients import user_client
 
 KEY = "gsk_made_up_key_123"
 
@@ -25,7 +25,7 @@ def no_online_calls(monkeypatch):
 
 @pytest.mark.parametrize("field", ["api_key", "API_KEY"])
 def test_key_is_not_logged(field):
-    reply = TestClient(app).post("/ask", json={"query": "hi", "session_id": "s1", "provider": "groq", field: KEY})
+    reply = user_client().post("/ask", json={"query": "hi", "session_id": "s1", "provider": "groq", field: KEY})
     payload = log_entry(reply)["sanitized_payload"]
     assert KEY not in payload
     assert "[SECRET_REDACTED]" in payload
@@ -33,14 +33,14 @@ def test_key_is_not_logged(field):
 
 
 def test_unreadable_body_is_not_logged():
-    reply = TestClient(app).post("/ask", content=f'{{"api_key": "{KEY}"', headers={"Content-Type": "application/json"})
+    reply = user_client().post("/ask", content=f'{{"api_key": "{KEY}"', headers={"Content-Type": "application/json"})
     assert reply.status_code == 422
     assert KEY not in json.dumps(log_entry(reply))
 
 
 def test_number_hidden_with_json_escapes_is_masked():
     body = b'{"query": "PAN \\u0041BCDE1234F", "session_id": "s1"}'
-    reply = TestClient(app).post("/ask", content=body, headers={"Content-Type": "application/json"})
+    reply = user_client().post("/ask", content=body, headers={"Content-Type": "application/json"})
     assert "[PAN_REDACTED]" in log_entry(reply)["sanitized_payload"]
 
 

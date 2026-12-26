@@ -107,6 +107,11 @@
           </select>
         </div>
 
+        <button onclick="toggleLoginModal()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white transition flex items-center space-x-1.5">
+          <i data-lucide="log-in" class="w-3.5 h-3.5 text-blue-400"></i>
+          <span id="login-label">Log in</span>
+        </button>
+
         <button onclick="toggleApiKeyModal()" id="key-badge" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-medium text-slate-300 hover:text-white transition flex items-center space-x-1.5">
           <i data-lucide="key" class="w-3.5 h-3.5 text-amber-400"></i>
           <span id="key-label">API Key</span>
@@ -652,6 +657,21 @@
     </div>
   </div>
 
+  <!-- LOGIN MODAL -->
+  <div id="login-modal" style="display: none;" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <form onsubmit="saveLogin(event)" class="dark-card rounded-2xl max-w-md w-full p-6 border border-slate-700 shadow-2xl">
+      <h3 class="font-bold text-white text-base mb-2">Log in</h3>
+      <p id="login-message" class="text-xs text-slate-400 mb-4"></p>
+      <label for="login-input" class="block text-slate-300 mb-1 text-xs font-medium">Access token</label>
+      <input type="password" id="login-input" autocomplete="off" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-blue-500 mb-6" />
+      <div class="flex justify-end space-x-2">
+        <button type="button" onclick="logOut()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">Log out</button>
+        <button type="button" onclick="toggleLoginModal()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition">Log in</button>
+      </div>
+    </form>
+  </div>
+
   <!-- JAVASCRIPT LOGIC -->
   <script>
     const KB_DOCS = [{"id": "KB-DOC-001", "title": "Loan Eligibility Criteria by Loan Type", "topic": "loan_eligibility_criteria", "content": "Cred evaluates loan eligibility based on monthly net income, debt-to-income (DTI) ratio, and existing financial commitments. For Personal Loans, salaried applicants must earn at least \u20b925,000 monthly with a minimum CIBIL score of 700. Home and Auto Loans require a minimum stable employment history of two years and a maximum allowable DTI ratio of 50%. Business Loans require at least three years of audited financial statements with an annual business turnover exceeding \u20b920 lakhs."}, {"id": "KB-DOC-002", "title": "Equated Monthly Installment (EMI) Calculation Rules", "topic": "emi_calculation_rules", "content": "EMIs are computed using the standard reducing balance method based on the principal amount, tenure in months, and annual interest rate. The monthly installment is debited automatically via National Automated Clearing House (NACH) or e-mandate on the 5th of each calendar month. Any bounce or failure in EMI deduction attracts a dishonour fee of \u20b9500 plus applicable GST along with penal interest of 2% per month on the overdue sum."}, {"id": "KB-DOC-003", "title": "Credit Card Fee Structure and Billing Schedule", "topic": "credit_card_fee_structure", "content": "Cred credit cards come with zero joining fees for verified members, while premium tier cards incur an annual fee of \u20b91,000 to \u20b95,000 depending on variant perks. The annual fee is waived if the cardholder achieves annual retail spending exceeding \u20b91,50,000 in the previous calendar year. Finance charges on revolving balances are levied at 3.5% per month (42% per annum), with an interest-free grace window extending up to 45 days."}, {"id": "KB-DOC-004", "title": "KYC Document Requirements for Verification", "topic": "kyc_document_requirements", "content": "Mandatory Customer Due Diligence requires a valid Permanent Account Number (PAN) along with Aadhaar-based digital biometric authentication. For address verification where current residential address differs from Aadhaar, acceptable Officially Valid Documents (OVD) include a Passport, Voter ID, or utility bill within three months. Self-employed business applicants must additionally provide Goods and Services Tax (GST) registration certificates and the previous two years' Income Tax Returns (ITR)."}, {"id": "KB-DOC-005", "title": "Fraud and Transaction Dispute Resolution Process", "topic": "fraud_dispute_resolution_process", "content": "Members identifying unauthorized transactions must report them immediately through the Cred app or customer care hotline within 72 hours to ensure zero customer liability. Upon notification, the affected payment instrument or account is locked instantly, and a provisional dispute credit is credited within five business days pending investigation. The fraud governance committee investigates merchant dispute logs, IP telemetry, and OTP trails to deliver a final binding resolution within 30 calendar days."}, {"id": "KB-DOC-006", "title": "Account and Line-of-Credit Closure Process", "topic": "account_closure_process", "content": "Account closure or cancellation of active credit lines requires total liquidation of all outstanding principal, interest dues, and unbilled charges. A formal closure request must be initiated via verified email or the in-app support portal, followed by authentication via two-factor OTP. Once settled, a digitally signed No Objection Certificate (NOC) and full No Dues Certificate (NDC) are issued to the member within seven business days."}, {"id": "KB-DOC-007", "title": "Interest Rate Slabs Across Credit Offerings", "topic": "interest_rate_slabs", "content": "Interest rates are risk-tiered based on borrower credit bureau profile, category, and collateral availability. Personal Loans carry floating annual percentage rates ranging from 10.50% to 18.00%, whereas Secured Home Loans range from 8.40% to 9.75%. Auto Loans are priced between 8.75% and 11.50%, and commercial Business Loans range from 12.00% to 16.50% based on company balance sheet strength."}, {"id": "KB-DOC-008", "title": "Prepayment Penalty and Foreclosure Rules", "topic": "prepayment_penalty_rules", "content": "In strict compliance with Reserve Bank of India (RBI) guidelines, floating-rate personal, home, and auto loans to individual borrowers attract zero prepayment or foreclosure penalties. Fixed-rate retail loans foreclosed within the first 12 months incur a foreclosure levy of 2% on the outstanding principal balance. Part-prepayments must equal or exceed an amount equivalent to two EMIs and can be initiated directly without penalty after six completed monthly installments."}, {"id": "KB-DOC-009", "title": "Minimum Average Balance (MAB) Requirements", "topic": "minimum_balance_requirements", "content": "Savings accounts maintained under Cred banking partner integrations mandate an Average Monthly Balance (AMB) of \u20b910,000 for metro branches and \u20b95,000 for semi-urban locations. Failure to maintain the mandated monthly balance triggers a non-maintenance penalty ranging between \u20b9150 and \u20b9400 plus GST per monthly billing cycle. Salary accounts tied to active corporate payrolls and digital student accounts are completely exempt from minimum balance requirements."}, {"id": "KB-DOC-010", "title": "Credit Score Impact Factors and Bureau Reporting", "topic": "credit_score_impact_factors", "content": "Credit scores reflect repayment timeliness (35% weight), credit utilization ratio (30% weight), credit history length (15%), credit mix (10%), and recent hard credit inquiries (10%). Maintaining credit utilization below 30% of aggregate card limits strongly optimizes positive score progression. Delinquencies exceeding 30 days are reported to CIBIL, Experian, Equifax, and CRIF High Mark within the first week of every subsequent calendar month."}, {"id": "KB-DOC-011", "title": "Joint Account Mandates and Operational Rules", "topic": "joint_account_rules", "content": "Joint accounts can be created with spouse, parents, or adult siblings under 'Either or Survivor', 'Former or Survivor', or 'Jointly Operated' operational mandates. All primary co-borrowers share equal joint-and-several financial liability for any credit facilities or overdrafts linked to the account. Mandate modifications, account conversions, or credit closure requests require unanimous written authorization and biometric/OTP approval from all registered account holders."}, {"id": "KB-DOC-012", "title": "Non-Resident Indian (NRI) Account Eligibility", "topic": "nri_account_eligibility", "content": "Non-Resident Indians (NRIs) and Persons of Indian Origin (PIOs) are eligible to open Non-Resident External (NRE) and Non-Resident Ordinary (NRO) accounts. NRE accounts permit full repatriability of both principal and interest earnings with total Indian income tax exemption on accrued interest. NRO accounts are mandatory for managing rupee income earned inside India (such as rent or pensions) and are subject to Indian withholding tax and FEMA remittance ceilings."}];
@@ -665,6 +685,53 @@
     if (currentApiKey) {
       const lbl = document.getElementById('key-label');
       if (lbl) lbl.innerText = 'Key Set';
+    }
+
+    // The access token lasts only until this tab closes
+    function showLoginState() {
+      document.getElementById('login-label').innerText = sessionStorage.getItem('cred_access_token') ? 'Token set' : 'Log in';
+    }
+
+    function toggleLoginModal(message) {
+      const modal = document.getElementById('login-modal');
+      const open = modal.style.display === 'none';
+      modal.style.display = open ? 'flex' : 'none';
+      document.getElementById('login-message').innerText = message || 'Enter the access token for this demo. It is forgotten when you close the tab.';
+      document.getElementById('login-input').value = '';
+      if (open) document.getElementById('login-input').focus();
+    }
+
+    function saveLogin(event) {
+      event.preventDefault();
+      const token = document.getElementById('login-input').value.trim();
+      if (token) sessionStorage.setItem('cred_access_token', token);
+      showLoginState();
+      toggleLoginModal();
+    }
+
+    function logOut() {
+      sessionStorage.removeItem('cred_access_token');
+      showLoginState();
+      toggleLoginModal();
+    }
+
+    // Sends a request with the access token, and asks for a login when the server wants one
+    async function postToServer(path, body) {
+      const headers = { 'Content-Type': 'application/json' };
+      const token = sessionStorage.getItem('cred_access_token');
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      const res = await fetch(path, { method: 'POST', headers: headers, body: JSON.stringify(body) });
+      if (res.status === 401) {
+        document.getElementById('login-modal').style.display = 'none';
+        toggleLoginModal(token ? 'That token was not accepted. Please try again.' : 'Please log in first, then send your request again.');
+      }
+      return res;
+    }
+
+    function describeServerError(status) {
+      if (status === 401) return 'Please log in, then try again.';
+      if (status === 503) return 'Login is not set up on the server yet.';
+      return 'Sorry, the server could not answer this (error ' + status + '). Please try again.';
     }
 
     // Random, so each browser gets its own conversation
@@ -898,21 +965,17 @@
 
         let data;
         try {
-          const res = await fetch('/ask', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              query: query,
-              session_id: getSessionId(),
-              provider: provider,
-              api_key: currentApiKey || null
-            })
+          const res = await postToServer('/ask', {
+            query: query,
+            session_id: getSessionId(),
+            provider: provider,
+            api_key: currentApiKey || null
           });
           const fromServer = (res.headers.get('content-type') || '').includes('application/json');
           if (res.ok) {
             data = await res.json();
           } else if (fromServer) {
-            data = { answer: 'Sorry, the server could not answer this (error ' + res.status + '). Please try again.', sources: [] };
+            data = { answer: describeServerError(res.status), sources: [] };
           } else {
             throw new Error('Server returned ' + res.status);
           }
@@ -1066,11 +1129,7 @@
       let data;
       let note = '';
       try {
-        const res = await fetch('/loan-status', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ record_id: id })
-        });
+        const res = await postToServer('/loan-status', { record_id: id });
         const fromServer = (res.headers.get('content-type') || '').includes('application/json');
         if (res.ok) {
           data = await res.json();
@@ -1078,7 +1137,7 @@
           // The server answered, so show its answer instead of built-in data
           const text = res.status === 404
             ? 'Loan ID ' + id + ' was not found.'
-            : 'The server could not look up this loan (error ' + res.status + ').';
+            : describeServerError(res.status);
           resultBox.innerHTML = '<div class="text-xs text-rose-400 text-center py-4">' + escapeHtml(text) + '</div>';
           return;
         } else {
@@ -1663,6 +1722,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       lucide.createIcons();
       applyChatTheme(currentChatTheme);
+      showLoginState();
       initChatInputHandlers();
       renderKnowledgeBase();
       renderDatasetTable();

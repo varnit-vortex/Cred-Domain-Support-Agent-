@@ -139,6 +139,7 @@ Tests use a temporary data folder and never call an online AI service.
 | `test_privacy.py`, `test_guardrails.py` | Personal numbers are masked in replies, chat files and checkpoints |
 | `test_secrets.py`, `test_offline_mode.py` | AI keys are not logged, mock mode stays offline, keys go only to their own service |
 | `test_sessions.py`, `test_storage.py` | Conversations stay separate, unsafe session IDs are refused, tests leave real data alone |
+| `test_login.py` | Who can call what, and that a server without tokens stays closed |
 | `test_cross_site.py`, `test_add_document.py` | Other websites cannot call the API, unsafe policy fields are refused |
 | `test_api.py`, `test_dashboard.py` | API endpoints, request log, health check, dashboard content |
 | `test_dataset.py`, `test_rag.py`, `test_tools.py`, `test_resilience.py` | Dataset, policy search, escalation score, MCP, checkpoints, retries and timeouts |
@@ -204,7 +205,24 @@ python3 -m pytest
 python3 run_all_demos.py
 ```
 
-### 4. Start Web Application & Open in Chrome
+### 4. Set the Login Tokens
+The server refuses questions, loan lookups and new policies until these are set. Use two different values of at least 16 characters:
+```bash
+export CRED_API_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export CRED_ADMIN_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+echo "$CRED_API_TOKEN"   # paste this into the dashboard's "Log in" box
+```
+
+| Token | Allows |
+| :--- | :--- |
+| `CRED_API_TOKEN` | Asking questions and looking up loans |
+| `CRED_ADMIN_TOKEN` | The same, plus adding policies (`/add-document`) |
+
+API callers send the token as a header: `Authorization: Bearer <token>`.
+
+> **This is a demo-level login, not individual user accounts.** Everyone shares the same tokens, so the server cannot tell people apart, and anyone logged in can look up any loan. The sample loans are also built into the dashboard page itself, so the login does not hide them. The separate MCP server (`mcp_server.py`) has no login and must only run on your own computer. Do not use this project with real customer data; that needs individual accounts and a check that each person may see each loan.
+
+### 5. Start Web Application & Open in Chrome
 ```bash
 python3 server.py
 # Open browser at http://127.0.0.1:8000

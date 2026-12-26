@@ -10,14 +10,14 @@
 import os
 import json
 import pytest
-from fastapi.testclient import TestClient
-from server import app, LOG_FILE
+from server import LOG_FILE
+from tests.clients import admin_client
 
 
 # Fixture: Creates a FastAPI TestClient for simulating HTTP requests
 @pytest.fixture(scope="module")
 def client():
-    return TestClient(app)
+    return admin_client()
 
 
 # Test: Checks GET /health returns 200 OK and healthy status

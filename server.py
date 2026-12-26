@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Dict, Any
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, Response, HTTPException
+from fastapi import Depends, FastAPI, Request, Response, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -28,6 +28,7 @@ from schemas import (
     AgentResponse,
     LoanApplicationStatusResponse
 )
+from auth import read_token, require_admin, require_user
 from graph import run_agent, get_rag_core
 from tools import check_loan_application_status
 from guardrails import mask_fixed_format_pii
@@ -179,7 +180,7 @@ def health_check(response: Response) -> Dict[str, Any]:
     }
 
 
-@app.post("/ask", response_model=AgentResponse)
+@app.post("/ask", response_model=AgentResponse, dependencies=[Depends(require_user)])
 def ask_agent(req: AskRequest) -> AgentResponse:
     try:
         response_dict = run_agent(
@@ -195,7 +196,7 @@ def ask_agent(req: AskRequest) -> AgentResponse:
         raise HTTPException(status_code=500, detail="Something went wrong while answering. Please try again.")
 
 
-@app.post("/loan-status", response_model=LoanApplicationStatusResponse)
+@app.post("/loan-status", response_model=LoanApplicationStatusResponse, dependencies=[Depends(require_user)])
 def get_loan_status(req: LoanStatusRequest) -> LoanApplicationStatusResponse:
     result = check_loan_application_status(req.record_id)
     if not result.get("found"):
@@ -214,7 +215,7 @@ def get_loan_status(req: LoanStatusRequest) -> LoanApplicationStatusResponse:
     )
 
 
-@app.post("/add-document")
+@app.post("/add-document", dependencies=[Depends(require_admin)])
 def add_knowledge_document(req: AddDocumentRequest) -> Dict[str, Any]:
     rag = get_rag_core()
     meta = {
@@ -271,5 +272,8 @@ def add_knowledge_document(req: AddDocumentRequest) -> Dict[str, Any]:
 
 if __name__ == "__main__":
     import uvicorn
+    for setting in ("CRED_API_TOKEN", "CRED_ADMIN_TOKEN"):
+        if read_token(setting) is None:
+            print(f"WARNING: {setting} is missing or under 16 characters, so requests that need it will be refused. See README section 8.")
     print("Starting Cred Domain Support Agent FastAPI server on port 8000...")
     uvicorn.run(app, host="127.0.0.1", port=8000)

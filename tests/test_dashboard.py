@@ -42,7 +42,7 @@ def test_policy_match_is_not_called_verified():
 
 def test_loan_search_sends_the_field_the_server_expects():
     from schemas import LoanStatusRequest
-    body = re.search(r"fetch\('/loan-status'.*?JSON\.stringify\(\{ (\w+): id \}\)", HTML, re.S).group(1)
+    body = re.search(r"postToServer\('/loan-status', \{ (\w+): id \}\)", HTML).group(1)
     assert body in LoanStatusRequest.model_fields
 
 
