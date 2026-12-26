@@ -49,7 +49,7 @@ class LoanApplicationStatusResponse(BaseModel):
 # It holds the original question, the sanitized question, what intent was detected,
 # the final answer text, policy citations, loan details (if any), and security audit info.
 class AgentResponse(BaseModel):
-    query: str = Field(description="Original user query")
+    query: str = Field(description="User query with personal numbers masked (same as sanitized_query)")
     sanitized_query: str = Field(description="PII-masked query")
     intent: str = Field(description="Detected query intent: POLICY_RAG, LOAN_STATUS, GREETING, GUARDRAIL_BLOCKED, OUT_OF_SCOPE")
     answer: str = Field(description="Final agent response text")

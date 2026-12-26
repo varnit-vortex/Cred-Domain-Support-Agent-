@@ -86,8 +86,8 @@ def detect_prompt_injection(text: str) -> bool:
 # Function: apply_input_guardrails
 # What it does:
 # This is our master front-door security officer!
-# It first checks if the user is trying to hack or override the AI. If yes, it stops right there.
-# If no, it masks any sensitive personal numbers and lets the clean question proceed.
+# It masks sensitive personal numbers first, so even a blocked message is never kept in raw form.
+# Then it checks if the user is trying to hack or override the AI. If yes, it stops right there.
 #
 # Parameters:
 # - query: The raw query from the user.
@@ -95,19 +95,18 @@ def detect_prompt_injection(text: str) -> bool:
 # Returns:
 # A dictionary reporting whether the check passed, what PII was found, and the sanitized query.
 def apply_input_guardrails(query: str) -> Dict[str, Any]:
-    # Check prompt injection first
+    # Mask PII first: blocked messages are saved and returned too
+    masked_query, pii_detected = mask_fixed_format_pii(query)
+
     injection_detected = detect_prompt_injection(query)
     if injection_detected:
         return {
             "passed": False,
-            "pii_detected": False,
-            "masked_query": query,
+            "pii_detected": pii_detected,
+            "masked_query": masked_query,
             "prompt_injection_detected": True,
             "rejection_reason": "Query rejected by Input Guardrail: Prompt injection or system override pattern detected."
         }
-
-    # Mask PII
-    masked_query, pii_detected = mask_fixed_format_pii(query)
 
     return {
         "passed": True,

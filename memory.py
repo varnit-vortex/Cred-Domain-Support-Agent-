@@ -13,6 +13,7 @@ import json
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 
+from guardrails import mask_fixed_format_pii
 from paths import DATA_DIR
 
 # Folder where conversation JSON files are stored on disk
@@ -56,6 +57,8 @@ class ConversationMemory:
     # Writes a brand new conversational exchange into the session's JSON file.
     # It records: turn number, current timestamp, what the user asked,
     # what the bot answered, and what intent was detected.
+    # Personal numbers are masked here as well, so raw ones can never reach the disk
+    # even if a caller forgets to mask them.
     # Returns the new total turn count number.
     def save_turn(
         self,
@@ -73,10 +76,10 @@ class ConversationMemory:
         new_turn = {
             "turn_index": turn_number,
             "timestamp": datetime.now().isoformat(),
-            "user_query": user_query,
-            "sanitized_query": sanitized_query,
+            "user_query": mask_fixed_format_pii(user_query)[0],
+            "sanitized_query": mask_fixed_format_pii(sanitized_query)[0],
             "intent": intent,
-            "answer": answer,
+            "answer": mask_fixed_format_pii(answer)[0],
             "metadata": extra_metadata or {}
         }
         turns.append(new_turn)

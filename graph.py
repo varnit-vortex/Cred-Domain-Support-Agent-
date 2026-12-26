@@ -305,8 +305,8 @@ def greeting_node(state: AgentState) -> Dict[str, Any]:
 def output_guardrail_node(state: AgentState) -> Dict[str, Any]:
     intent = state.get("intent", "POLICY_RAG")
     guard_status = state.get("guardrail_status", {})
-    query = state.get("query", "")
-    sanitized = state.get("sanitized_query", query)
+    # Only the masked message leaves this node; the raw one is never saved or returned.
+    sanitized = state.get("sanitized_query", "")
     raw_answer = state.get("raw_answer", "")
     sources = state.get("sources", [])
     loan_details = state.get("loan_details")
@@ -360,7 +360,7 @@ def output_guardrail_node(state: AgentState) -> Dict[str, Any]:
     memory = get_memory()
     turn_number = memory.save_turn(
         session_id=session_id,
-        user_query=query,
+        user_query=sanitized,
         sanitized_query=sanitized,
         intent=intent,
         answer=final_answer,
@@ -368,7 +368,7 @@ def output_guardrail_node(state: AgentState) -> Dict[str, Any]:
     )
 
     response_obj = AgentResponse(
-        query=query,
+        query=sanitized,
         sanitized_query=sanitized,
         intent=intent,
         answer=final_answer,

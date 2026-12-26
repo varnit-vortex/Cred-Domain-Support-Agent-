@@ -159,7 +159,8 @@ def demonstrate_sqlite_checkpointing(db_path: str = DB_PATH) -> None:
     print("Expectation: Node 1 and Node 2 execute; execution pauses before Node 3.")
     
     initial_payload: ResilientState = {
-        "query": "My PAN is ABCDE1234F. What are the KYC requirements?",
+        # Checkpoints save the whole state to disk, so mask before the graph starts.
+        "query": apply_input_guardrails("My PAN is ABCDE1234F. What are the KYC requirements?")["masked_query"],
         "session_id": thread_id,
         "sanitized_query": "",
         "intent": "",
