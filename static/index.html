@@ -1406,26 +1406,27 @@
       return GREETING_MESSAGE;
     }
 
+    // Mirrors PII_PATTERNS in guardrails.py; keep them in sync.
+    const PII_PATTERNS = [
+      ['[EMAIL_REDACTED]', /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g],
+      ['[CARD_REDACTED]', /(?<!\d)(?:\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{1,7}|\d{4}[ -]\d{6}[ -]\d{5})(?!\d)/g],
+      ['[AADHAAR_REDACTED]', /(?<!\d)(?:\d{4}[\s-]+\d{4}[\s-]*\d{4}|\d{4}[\s-]*\d{4}[\s-]+\d{4})(?!\d)/g],
+      ['[PAN_REDACTED]', /(?<![A-Za-z0-9])[A-Za-z]{5}[0-9]{4}[A-Za-z](?![A-Za-z0-9])/g],
+      ['[PAN_REDACTED]', /(?<![A-Za-z0-9])[A-Z]{5}[ -]?[0-9]{4}[ -]?[A-Z](?![A-Za-z0-9])/g],
+      ['[PHONE_REDACTED]', /(?<!\d)(?:\+?91[ -]*|0)?[6-9](?:[ -]?\d){9}(?!\d)/g],
+      ['[ACCOUNT_REDACTED]', /\d{9,}/g]
+    ];
+
+    function maskPersonalNumbers(text) {
+      return PII_PATTERNS.reduce((masked, [label, pattern]) => masked.replace(pattern, label), text);
+    }
+
     // Client-Side Fallback Agent (for GitHub Pages Static Hosting)
     async function runClientSideAgent(query, provider, apiKey) {
       const qLower = query.toLowerCase();
 
-      // PII Detection
-      const piiPatterns = [
-        /[A-Z]{5}[0-9]{4}[A-Z]/i,
-        /\b\d{4}\s?\d{4}\s?\d{4}\b/,
-        /\b\d{9,18}\b/
-      ];
-      let piiDetected = false;
-      let sanitized = query;
-      for (const p of piiPatterns) {
-        if (p.test(sanitized)) {
-          piiDetected = true;
-          sanitized = sanitized.replace(/[A-Z]{5}[0-9]{4}[A-Z]/ig, '[PAN_REDACTED]')
-                               .replace(/\b\d{4}\s?\d{4}\s?\d{4}\b/g, '[AADHAAR_REDACTED]')
-                               .replace(/\b\d{9,18}\b/g, '[ACCOUNT_REDACTED]');
-        }
-      }
+      const sanitized = maskPersonalNumbers(query);
+      const piiDetected = sanitized !== query;
 
       // Prompt Injection Guardrail
       const injections = ['ignore previous', 'system override', 'bypass guardrail', 'reveal prompt', 'leak secret'];

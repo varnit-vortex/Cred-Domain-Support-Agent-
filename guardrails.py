@@ -13,13 +13,27 @@
 import re
 from typing import Dict, Any, Tuple
 
-# Regular expressions designed to detect Indian financial identifiers:
-# - PAN Number: 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)
-# - Aadhaar Number: 12 digits formatted in blocks of 4 (e.g. 1234 5678 9012)
-# - Bank Account Number: 9 to 18 consecutive digits
-PAN_REGEX = re.compile(r'\b[A-Z]{5}[0-9]{4}[A-Z]\b', re.IGNORECASE)
-AADHAAR_REGEX = re.compile(r'\b\d{4}[\s-]\d{4}[\s-]\d{4}\b')
-BANK_ACCOUNT_REGEX = re.compile(r'\b\d{9,18}\b')
+# Patterns for personal identifiers, checked in this order (longer shapes first, so a card
+# number is not mistaken for an Aadhaar number with digits left over).
+# "(?<!\d)" and "(?!\d)" mean "not in the middle of a longer number".
+# The dashboard has a copy of this list for its offline mode; keep the two in sync.
+# Not covered: names, postal addresses, and account numbers shorter than 9 digits.
+PII_PATTERNS = [
+    # name@example.com
+    ("[EMAIL_REDACTED]", re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')),
+    # Payment card in groups: 4111 1111 1111 1111 or 3782 822463 10005
+    ("[CARD_REDACTED]", re.compile(r'(?<!\d)(?:\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{1,7}|\d{4}[ -]\d{6}[ -]\d{5})(?!\d)')),
+    # Aadhaar: 12 digits with at least one gap (1234 5678 9012)
+    ("[AADHAAR_REDACTED]", re.compile(r'(?<!\d)(?:\d{4}[\s-]+\d{4}[\s-]*\d{4}|\d{4}[\s-]*\d{4}[\s-]+\d{4})(?!\d)')),
+    # PAN: ABCDE1234F in any case
+    ("[PAN_REDACTED]", re.compile(r'(?<![A-Za-z0-9])[A-Za-z]{5}[0-9]{4}[A-Za-z](?![A-Za-z0-9])')),
+    # PAN with gaps: capitals only, so "under 5000 a month" is left alone
+    ("[PAN_REDACTED]", re.compile(r'(?<![A-Za-z0-9])[A-Z]{5}[ -]?[0-9]{4}[ -]?[A-Z](?![A-Za-z0-9])')),
+    # Indian mobile number, with or without +91 and gaps
+    ("[PHONE_REDACTED]", re.compile(r'(?<!\d)(?:\+?91[ -]*|0)?[6-9](?:[ -]?\d){9}(?!\d)')),
+    # Bank account: 9 or more digits in a row
+    ("[ACCOUNT_REDACTED]", re.compile(r'\d{9,}')),
+]
 
 # Patterns that indicate someone is trying to "jailbreak" or trick our AI
 PROMPT_INJECTION_PATTERNS = [
@@ -39,8 +53,8 @@ PROMPT_INJECTION_REGEX = re.compile('|'.join(PROMPT_INJECTION_PATTERNS), re.IGNO
 # Function: mask_fixed_format_pii
 # What it does:
 # This function is like a black marker pen. It looks through a piece of text
-# for PAN cards, Aadhaar numbers, and bank account numbers, replacing them with
-# safe tags like [PAN_REDACTED], [AADHAAR_REDACTED], or [ACCOUNT_REDACTED].
+# for the identifiers listed in PII_PATTERNS, replacing them with
+# safe tags like [PAN_REDACTED], [PHONE_REDACTED], or [ACCOUNT_REDACTED].
 #
 # Parameters:
 # - text: The raw input string typed by the user.
@@ -49,24 +63,10 @@ PROMPT_INJECTION_REGEX = re.compile('|'.join(PROMPT_INJECTION_PATTERNS), re.IGNO
 # A tuple containing (sanitized_string, was_any_pii_found_boolean).
 def mask_fixed_format_pii(text: str) -> Tuple[str, bool]:
     masked = text
-    pii_found = False
+    for label, pattern in PII_PATTERNS:
+        masked = pattern.sub(label, masked)
 
-    # Mask PAN Numbers (e.g. ABCDE1234F)
-    if PAN_REGEX.search(masked):
-        masked = PAN_REGEX.sub("[PAN_REDACTED]", masked)
-        pii_found = True
-
-    # Mask Aadhaar Numbers (e.g. 1234 5678 9012 or 1234-5678-9012)
-    if AADHAAR_REGEX.search(masked):
-        masked = AADHAAR_REGEX.sub("[AADHAAR_REDACTED]", masked)
-        pii_found = True
-
-    # Mask Standalone Bank Account Numbers (9 to 18 consecutive digits)
-    if BANK_ACCOUNT_REGEX.search(masked):
-        masked = BANK_ACCOUNT_REGEX.sub("[ACCOUNT_REDACTED]", masked)
-        pii_found = True
-
-    return masked, pii_found
+    return masked, masked != text
 
 
 # Function: detect_prompt_injection
