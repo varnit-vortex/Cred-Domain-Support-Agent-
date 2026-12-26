@@ -49,3 +49,13 @@ def test_loan_search_sends_the_field_the_server_expects():
 def test_page_says_when_it_uses_built_in_data():
     assert HTML.count("Server not reached.") == 2
     assert ": 'CRD-APP-1001';" not in HTML  # must not guess a loan ID
+
+
+def test_loan_figures_match_the_dataset():
+    from dataset import LOAN_APPLICATIONS as loans
+    flagged = sum(loan["flagged_for_fraud_review"] for loan in loans)
+    crores = sum(loan["loan_amount_inr"] for loan in loans) / 1e7
+    assert f"₹{crores:.1f} Cr" in HTML
+    assert f"({len(loans)} Loans)" in HTML
+    assert f"{flagged / len(loans):.1%}" in HTML
+    assert f"({flagged} of {len(loans)} loans)" in HTML

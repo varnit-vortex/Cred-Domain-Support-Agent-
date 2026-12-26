@@ -103,3 +103,22 @@ def test_structured_logging_masks_pii(client):
         assert raw_aadhaar not in sanitized_text
         assert "[PAN_REDACTED]" in sanitized_text
         assert "[AADHAAR_REDACTED]" in sanitized_text
+
+
+# Test: Checks that /health reports a problem when the policy index is empty or unreadable
+@pytest.mark.parametrize("broken", [lambda: 0, lambda: 1 / 0])
+def test_health_reports_a_broken_policy_index(client, monkeypatch, broken):
+    import types
+    import server
+    index = types.SimpleNamespace(count=broken)
+    monkeypatch.setattr(server, "get_rag_core", lambda: types.SimpleNamespace(sentence_collection=index))
+    reply = client.get("/health")
+    assert reply.status_code == 503
+    assert reply.json()["status"] == "unhealthy"
+
+
+# Test: Checks that /health reports what it measured
+def test_health_reports_policy_count(client):
+    data = client.get("/health").json()
+    assert data["policy_chunks"] > 0
+    assert "mode" not in data

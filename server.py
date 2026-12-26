@@ -159,13 +159,23 @@ def serve_home():
 
 
 @app.get("/health")
-def health_check() -> Dict[str, Any]:
+def health_check(response: Response) -> Dict[str, Any]:
+    # "healthy" means the policy search index can be read and is not empty
+    try:
+        policy_chunks = get_rag_core().sentence_collection.count()
+    except Exception:
+        logger.exception("Health check could not read the policy index")
+        policy_chunks = 0
+    if not policy_chunks:
+        response.status_code = 503
+
     return {
-        "status": "healthy",
+        "status": "healthy" if policy_chunks else "unhealthy",
         "timestamp": datetime.now().isoformat(),
         "track": "Banking & FinTech (Cred)",
-        "mode": "MOCK_LLM",
-        "version": "1.0.0"
+        "policy_chunks": policy_chunks,
+        "default_provider": AskRequest.model_fields["provider"].default,
+        "version": app.version
     }
 
 
