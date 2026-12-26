@@ -1,11 +1,10 @@
 # ==============================================================================
 # File: memory.py
 # What this file does in plain English:
-# Imagine chatting with a support agent who forgets what you said 10 seconds ago!
-# That would be super frustrating. This file gives our AI agent a persistent memory notebook.
+# This file keeps a written record of each chat, like a notebook.
 # Every conversation is assigned a unique `session_id`. Each time you send a message
 # and the bot responds, this file records that "turn" into a JSON file stored on disk.
-# That way, the bot remembers previous context and can handle multi-turn conversations!
+# The record is only used to count turns. Earlier turns are not used when answering a new question.
 # ==============================================================================
 
 import os

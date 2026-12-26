@@ -227,7 +227,7 @@ def loan_agent_node(state: AgentState) -> Dict[str, Any]:
             esc_reason = lookup_result["escalation_reason"]
 
             status_badge = "✅ Approved" if stat == "Approved" else ("❌ Rejected" if stat == "Rejected" else f"⏳ {stat}")
-            esc_badge = "⚠️ Escalated for Senior Underwriter Oversight" if esc_rec else "🟢 Standard Underwriting SLA"
+            esc_badge = "⚠️ Senior Underwriter Review Recommended" if esc_rec else "🟢 Standard Underwriting SLA"
 
             ans = (
                 f"📋 **Loan Application Status: {rec_id}**\n\n"

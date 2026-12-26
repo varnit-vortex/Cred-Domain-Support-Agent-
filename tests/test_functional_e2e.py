@@ -113,7 +113,7 @@ def test_loan_status_high_risk_fraud_escalation():
     assert validated.loan_details.flagged_for_fraud_review is True
     assert validated.loan_details.escalation_score >= 0.65
     assert validated.loan_details.escalation_recommended is True
-    assert "Escalated for Senior Underwriter" in validated.answer or "ESCALATION RECOMMENDED" in validated.answer
+    assert "Senior Underwriter Review Recommended" in validated.answer
 
 
 def test_loan_status_non_existent_record():

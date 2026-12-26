@@ -1,7 +1,7 @@
 # Cred Domain Support Agent (LangGraph) — Capstone Project
 
 **Track:** Banking & FinTech (Cred)  
-**Orchestration Engine:** LangGraph (StateGraph with SQLite Checkpointing)  
+**Orchestration Engine:** LangGraph (StateGraph; each request runs start to finish, without checkpoints)  
 **Execution Modes:**
 - **Offline `mock` mode:** Default. Needs no API keys and never calls an online AI. The small search model (`all-MiniLM-L6-v2`) must already be downloaded.
 - **Online AI:** Optional, via Groq, OpenAI (`GPT-4o-mini`) or Google Gemini (`Gemini Flash`). Your masked question is sent to the service you choose.
@@ -12,13 +12,14 @@
 
 This repository contains the **Cred Domain Support Agent**, a capstone project that demonstrates a support assistant for lending operations. It uses made-up loan data and is not ready for real customers. The agent delivers two core capabilities:
 1. **Policy Support (RAG):** Answers lending, credit card, and regulatory banking questions from an embedded 12-document knowledge base.
-2. **Loan Underwriting & Status Lookup:** Looks up applications in a generated loan dataset, and uses application age and fraud review flags to compute an **escalation score** for senior underwriter intervention.
+2. **Loan Underwriting & Status Lookup:** Looks up applications in a generated loan dataset, and uses application age and fraud review flags to compute an **escalation score** that recommends senior underwriter review. It is only a recommendation: no person is notified and nothing waits for approval.
 
 ### Key Architectural Highlights:
 - **Dual-Strategy Vector Indexing:** Fixed-Size-with-Overlap vs. Sentence-Based chunking embedded via `SentenceTransformers` (`all-MiniLM-L6-v2`) in dual ChromaDB collections with empirical fallback calibration.
 - **LangGraph State Graph:** 6-node state machine with conditional edge routing to RAG, Loan Underwriting, Greeting, and Guardrail nodes.
 - **Dual Guardrails:** Masking of PAN, Aadhaar, card, phone, email and bank account numbers, and blocking of common prompt injection phrases on input; a policy match check on output. Masking does not cover names, postal addresses or account numbers under 9 digits.
-- **Resilience & State Persistence:** Multi-turn JSON memory, SQLite graph checkpointing with interruption and resumption, exponential backoff retries with jitter, and per-node & global graph timeouts.
+- **Saved Conversations:** Each turn is saved, with personal numbers masked, to one JSON file per session. Saved turns are a record only: they are not used when answering, so each question is answered on its own.
+- **Separate Resilience Demos (not used by the server):** SQLite checkpointing with pause and resume, exponential backoff retries with jitter, and per-node & global graph timeouts. See section 7.
 - **Interoperability:** Model Context Protocol (FastMCP) server and standalone client.
 - **FastAPI Deployment & Observability:** REST backend, interactive web UI, and JSON-Lines request logging with personal numbers and API keys masked.
 
@@ -97,7 +98,7 @@ Precision@3 and Recall@3 were evaluated at parent document level (with deduplica
 $$\text{escalation\_score} = (\text{flagged\_for\_fraud\_review} \times 0.50) + \left(\frac{\min(\text{days\_since\_created}, 30)}{30} \times 0.50\right)$$
 
 **Escalation Threshold Justification ($0.65$):**
-In our dataset, `days_since_created` is uniformly distributed in $[0, 30]$ (mean: 15.0 days). For non-fraud records, the score maxes out at $0.50$ regardless of delay, ensuring operational processing delays do not trigger fraud escalation. For fraud-flagged applications, baseline is $0.50$; if the application has remained unresolved for $> 9$ days ($\frac{9}{30} \times 0.50 = 0.15$), the score reaches $\ge 0.65$, escalating the file for senior underwriter intervention.
+In our dataset, `days_since_created` is uniformly distributed in $[0, 30]$ (mean: 15.0 days). For non-fraud records, the score maxes out at $0.50$ regardless of delay, ensuring operational processing delays do not trigger fraud escalation. For fraud-flagged applications, baseline is $0.50$; if the application has remained unresolved for $> 9$ days ($\frac{9}{30} \times 0.50 = 0.15$), the score reaches $\ge 0.65$, and the reply recommends senior underwriter review. The project has no human-in-the-loop step: the reply is sent straight away, and no one is notified.
 
 ### LangGraph 6-Node State Machine (`graph.py`)
 ```mermaid
@@ -113,6 +114,9 @@ flowchart TD
     N6 --> N5
     N5 --> End([Structured AgentResponse])
 ```
+
+### Saved Conversations (`memory.py`)
+The output node saves each turn to `data/conversations/<session_id>.json` and returns the turn count. Earlier turns are not passed to the router, the policy search or the AI model, so a follow-up such as "what about for home loans?" is treated as a new question.
 
 ### Polite Persona & Topic Guidance
 The agent is configured with a polite, professional, and empathetic tone:
@@ -136,13 +140,13 @@ Tests use a temporary data folder and never call an online AI service.
 | `test_graph.py` | Routing between policy, loan, greeting and blocked messages |
 | `test_answers.py` | Answers come from the policy that was found, and their numbers match it |
 | `test_evaluation.py` | The evaluation below can fail, and the dashboard shows its latest results |
-| `test_privacy.py`, `test_guardrails.py` | Personal numbers are masked in replies, chat files and checkpoints |
+| `test_privacy.py`, `test_guardrails.py` | Personal numbers are masked in replies, chat files and the demo's checkpoints |
 | `test_secrets.py`, `test_offline_mode.py` | AI keys are not logged, mock mode stays offline, keys go only to their own service |
 | `test_sessions.py`, `test_storage.py` | Conversations stay separate, unsafe session IDs are refused, tests leave real data alone |
 | `test_login.py` | Who can call what, and that a server without tokens stays closed |
 | `test_cross_site.py`, `test_add_document.py` | Other websites cannot call the API, unsafe policy fields are refused |
 | `test_api.py`, `test_dashboard.py` | API endpoints, request log, health check, dashboard content |
-| `test_dataset.py`, `test_rag.py`, `test_tools.py`, `test_resilience.py` | Dataset, policy search, escalation score, MCP, checkpoints, retries and timeouts |
+| `test_dataset.py`, `test_rag.py`, `test_tools.py`, `test_resilience.py` | Dataset, policy search, escalation score, MCP, and the checkpoint, retry and timeout demos |
 
 ---
 
@@ -166,18 +170,22 @@ python3 evaluate_rag_triad.py --update-dashboard
 
 ---
 
-## 7. Resilience & MCP Interoperability (Part 4)
+## 7. Resilience Demos & MCP Interoperability (Part 4)
 
 ### FastMCP Tool Exposure (`mcp_server.py` & `mcp_client.py`)
 - `mcp_server.py` exposes `check_loan_application_status` via FastMCP.
 - `mcp_client.py` connects to the MCP server, discovers tools, and invokes tool calls for multiple loan applications, printing standardized MCP responses.
 
-### SQLite State Checkpointing (`resilience_checkpoint.py`)
+### Resilience Demos: Not Used by the Server
+The two demos below run only from `run_all_demos.py`, the tests, or their own files. `server.py` and `graph.py` do not use them: a request interrupted partway is lost and must be sent again. The project's only time limit on a live request is 20 seconds per call to OpenAI or Gemini; Groq calls use the Groq library's own defaults.
+
+### Demo: SQLite State Checkpointing (`resilience_checkpoint.py`)
+- Builds its own small 4-node graph, separate from the server's graph.
 - Configured with `SqliteSaver` (`data/checkpoints.sqlite`).
-- Execution pauses before Node 3 (RAG agent). Checkpoint inspection verifies saved state and pending node.
+- Execution pauses before Node 3 (RAG agent). Checkpoint inspection verifies saved state and pending node. The demo then resumes itself; the pause is not a human approval step.
 - Resuming the same thread ID executes remaining nodes without re-executing completed nodes (verified via node execution counters).
 
-### Timeouts & Exponential Backoff Retries (`resilience_retries.py`)
+### Demo: Timeouts & Exponential Backoff Retries (`resilience_retries.py`)
 - **Exponential Backoff:** Configured with `max_attempts=4`, `initial_interval=0.05s`, `backoff_factor=2.0`, `max_interval=0.50s`, and random `jitter`. Recovers cleanly on Attempt 3 after simulated transient network resets.
 - **Per-Node Timeout:** Enforces a 0.20s per-node deadline, cleanly raising `TimeoutError` without hanging.
 - **Global Graph Timeout:** Enforces a 0.35s global deadline, cleanly aborting multi-node workflows exceeding the total budget.

@@ -430,7 +430,7 @@
               <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/60 border border-slate-800">
                 <div>
                   <div class="font-bold text-slate-200">Flagged for Fraud Review</div>
-                  <div class="text-[11px] text-slate-400">Triggers mandatory underwriting escalation</div>
+                  <div class="text-[11px] text-slate-400">Adds 0.50 to the risk score</div>
                 </div>
                 <input 
                   type="checkbox" 
@@ -1239,7 +1239,7 @@
         scoreElem.className = 'text-xl font-bold font-mono text-rose-400';
         meterBar.className = 'h-full bg-rose-500 transition-all duration-300';
         verdict.className = 'mt-3 text-xs font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-xl p-2.5 text-center';
-        verdict.innerHTML = '🚨 <strong>PRIORITY REVIEW</strong> — Exceeds 0.65 threshold. File routed to Senior Underwriter.';
+        verdict.innerHTML = '🚨 <strong>PRIORITY REVIEW</strong> — Reaches the 0.65 threshold. Senior underwriter review recommended.';
       } else {
         scoreElem.className = 'text-xl font-bold font-mono text-emerald-400';
         meterBar.className = 'h-full bg-emerald-500 transition-all duration-300';
@@ -1575,7 +1575,7 @@
             `• **Fraud Review Flag:** ${record.fraud ? 'YES (High Priority Investigation)' : 'No'}\n` +
             `• **Risk Score:** **${record.score.toFixed(4)}** / 1.00\n\n` +
             (isEsc 
-              ? `🚨 **Priority Attention:** This application has been routed to a Senior Underwriter for review.` 
+              ? `🚨 **Priority Attention:** Senior underwriter review is recommended for this application.` 
               : `🟢 **Status Update:** This application is progressing within standard turnaround times.`);
 
           return {
