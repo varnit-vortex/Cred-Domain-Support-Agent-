@@ -28,3 +28,8 @@ def test_server_text_is_escaped_before_it_enters_the_page():
     assert "openPolicyModal('${s}')" not in HTML
     assert 'data-doc-id="${escapeHtml(s)}"' in HTML
     assert "replace(/'/g, '&#39;')" in HTML
+
+
+def test_no_unmeasured_quality_scores():
+    for claim in ("98.5", "100% Match", "100% Grounded", "100% Relevant", "Zero Hallucination", "Answer Accuracy"):
+        assert claim not in HTML
